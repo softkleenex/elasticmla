@@ -72,3 +72,17 @@ Conclusion stays on p.12.
   whole-cache int8 byte fraction 0.56 (30M) / 0.53 (250M) of fp16 MLA, computed as
   (d_c + 2 + 2 d_R) / (2 (d_c + d_R)). Cuts for space: equal-norm exceedance shares and kurtosis 11.3.
 - Final: Conclusion ends p.12, 20 pages, 0 identity strings, 138 tests OK.
+
+## Review cycle 0 (2026-12-14, three-reviewer panel: KV expert, methods, AE)
+
+- Panel: acceptance about 40-50% as is, 65-80% with fixes (reports in notes/review_cycles/).
+- Applied (text only): thesis paragraph and abstract takeaway; lead with the worst-offset level and the
+  joint result, the ratio stated as H/epsilon/floor-dependent; epsilon reachability (int8 0%, int4 ~5.5%);
+  Section 6 halved (storage formula, controls, p-values to Appendix B) with the mean-loss endpoint
+  disclosed; scope (H <= 128, contexts 256-512, teacher forcing); pre-registration honesty in 4.2 (plans
+  committed 1 min / 49 s / 11 min before offline analyses of already-examined records) and R2 k=H
+  statement restored; shared-draw Gaussian 0.097 [0.086, 0.109] restored; in-sample oracle caveat for
+  the joint test; flip claims reworded; layer-0 caveat; BellowsKV, KV-COBRA, SlimKV cited; Fig 1(b) labels.
+- Rejected: mu + 2.5 sigma predictor, 5.2 verdict table, single-token figure, Broader Impact section.
+- Needs experiment -> R11 (pre-registered 8a4b1d4): per-position exceedance at matched bytes.
+- Checks: Conclusion on p.12 (21 pages total), 0 identity strings, 138 tests OK.

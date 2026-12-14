@@ -46,10 +46,14 @@ ax.set_title("(b) Harm at a few offsets, diluted by the mean")
 ax.legend(frameon=False)
 ax.spines[["top", "right"]].set_visible(False)
 ax.grid(axis="y", color="0.9", lw=.6)
+# Share of probes with any offset above epsilon, printed above each model's maximum bar (readable in print).
+top = max(s["mean_safe_rate_positive_part_diagnostics"]["maximum"] for s in (s30, s122, s250))
 for i, (name, s) in enumerate((("30M", s30), ("122M", s122), ("250M", s250))):
-    frac = s["mean_safe_rate_positive_part_diagnostics"]["fraction_with_any_offset_above_epsilon"]
-    ax.text(0 + (i - 1) * width, s["mean_safe_rate_positive_part_diagnostics"]["signed_mean"] + .01,
-            f"{frac*100:.0f}%", fontsize=6.5, ha="center", color=colors[name])
+    d = s["mean_safe_rate_positive_part_diagnostics"]
+    ax.text(2 + (i - 1) * width, d["maximum"] + .02 * top, f"{d['fraction_with_any_offset_above_epsilon']*100:.0f}%",
+            fontsize=8.5, ha="center", va="bottom", color=colors[name], fontweight="bold")
+ax.text(2, 1.13 * top, r"probes with an offset $>\epsilon$", fontsize=8, ha="center", color="0.3")
+ax.set_ylim(0, 1.22 * top)
 
 for ext in ("png", "pdf"):
     fig.savefig(FIG / f"elasticmla_risk_spectrum.{ext}", dpi=300, bbox_inches="tight", facecolor="white")
