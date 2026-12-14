@@ -86,3 +86,12 @@ Conclusion stays on p.12.
 - Rejected: mu + 2.5 sigma predictor, 5.2 verdict table, single-token figure, Broader Impact section.
 - Needs experiment -> R11 (pre-registered 8a4b1d4): per-position exceedance at matched bytes.
 - Checks: Conclusion on p.12 (21 pages total), 0 identity strings, 138 tests OK.
+
+## R11 results folded in (2026-12-14)
+
+- R11 (pre-registered 8a4b1d4; 30M local, 250M Kaggle perpos250; all sanity checks passed): share of
+  positions above 0.10 nat at the router's bytes. fp16 0, int8 0, int4 5.5-5.6%; coordinate-basis
+  allocations 36.5-45.2% (router lowest, ties lookup at 250M); uniform principal-direction 0.8-2.0%.
+  Readings: (a) not triggered; (c) int8 dominance extends to the per-position metric everywhere.
+- New Table 9 in Section 6; abstract, contributions, Limitations and Conclusion updated; Section 5.2
+  prose trimmed for space (numbers kept in tables). Conclusion on p.12; 151 tests OK.

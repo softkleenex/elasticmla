@@ -19,8 +19,9 @@ GPT-2's per-head KV cache and in greedy-flip rates at the loss-derived rates; it
 KL divergence and inconclusive on a bit-width axis. At their mean-safe rate 93-97% of tokens exceed the
 budget at some future position; order-statistic controls show that the worst-offset requirement is
 largely what dispersed, near-zero-mean loss changes imply, which an average cannot see. In a case study, a pre-registered learned router with a byte-exact
-variable-width cache does no better than a per-token lookup table at equal bytes, and int8
-quantization of the latent dominates it with no position above budget on our test windows. Token-wise cache
+variable-width cache does no better than a per-token lookup table at equal bytes; at its bytes in our
+models, every coordinate-basis allocation, the router included, leaves 37-45% of positions over
+budget, while int8 quantization and uniform truncation in principal directions leave at most 2%. Token-wise cache
 compression should therefore be evaluated by the share of positions above a per-position budget at
 matched bytes, not by mean loss alone.
 
@@ -84,8 +85,9 @@ per-position test of what a mean-loss evaluation misses. Our contributions are:
   by 11 in DeepSeek-V2-Lite; the gap remains in either basis.
 - **A byte-exact case study** (Section 6). A pre-registered contextual router with a variable-width
   packed cache beats exact-byte random placement in three of four configurations but does no better
-  than a per-token lookup table (ties in three, loses in one), and int8 quantization of the latent
-  dominates it on bytes. We claim no serving gains (Appendix F).
+  than a per-token lookup table (ties in three, loses in one). At its bytes, every coordinate-basis
+  allocation leaves 37-45% of positions over budget in our models, int8 quantization of the latent
+  none, and uniform truncation in principal directions at most 2%. We claim no serving gains (Appendix F).
 
 ## 2. Background and Related Work
 
@@ -192,7 +194,7 @@ layer's prefix at position $t$ in every layer simultaneously, keep every other p
 width, and record $\Delta_{t,j}(r)$ for $j=0,\ldots,H-1$. We use $H=32$ and $\epsilon=0.10$ nat unless
 stated otherwise. A loss increase of 0.1 nat multiplies the target token's probability by about 0.9.
 The budget is reachable by a standard compressor: per-token int8 quantization of the whole latent puts
-no position above it, while int4 puts about 5.5% of positions above it (Section 6). $H$ is a convention fixed before the first run, not a property of the model
+no position above it, while int4 puts about 5.5% of positions above it, and fp16 evaluation none (Table 9). $H$ is a convention fixed before the first run, not a property of the model
 (Section 5.2 varies it). Probe positions are drawn uniformly without replacement, 32 per
 sequence, from the positions whose full horizon fits in the context. Calibration data, calibration
 windows and evaluation windows do not overlap. The rate grid runs from 16 to $d_c$ in steps of 16 up
@@ -308,17 +310,11 @@ of almost every probe. Source: `figures/elasticmla_risk_spectrum.pdf`.
 The mean of the $k$ largest of 32 signed values grows as $k$ shrinks for any vector, and per-token
 cross-entropy moves by more than 0.1 nat under many small perturbations. Part of the gap could
 therefore be produced by the budget, the horizon, the metric, dispersion alone, or perturbation size
-rather than truncation. In brief: the gap holds at every budget from 0.05 to 0.5 nat (250M and
-DeepSeek-V2-Lite); its ratio grows with the horizon while the worst-offset rate rises far less (0.55-0.74,
-250M, post hoc); it is about halved under KL divergence and falls below our criterion at 0.01 nat;
-order-statistic nulls reproduce most of the worst-offset rate; and truncation costs more than isotropic
-noise of equal norm and matches latent-shaped noise only on average. On a bit-width rate axis the gap is
-inconclusive by our pre-registered thresholds (Appendix H). The order-statistic nulls show what the
-observed dispersion implies; they cannot by themselves rule out that the gap is the mean against the
-maximum of any noisy values. The evidence against a purely mechanical reading is that int8 quantization
-of the latent moves no position above $\epsilon$ (Section 6), so per-position losses are not saturated
-by small perturbations, and that isotropic noise of equal norm needs less rate than truncation at the
-worst offset.
+rather than truncation; we vary each below. On a bit-width rate axis the gap is inconclusive by our
+pre-registered thresholds (Appendix H). Order-statistic nulls cannot by
+themselves rule out that the gap is the mean against the maximum of any noisy values; against that
+reading, int8 quantization moves no position above $\epsilon$ (Table 9), and isotropic noise of equal
+norm needs less rate than truncation at the worst offset.
 
 **Budget.** Table 3 recomputes the endpoints from the stored per-offset records of the 250M model and
 DeepSeek-V2-Lite at four budgets; at $\epsilon=0.10$ it reproduces Table 2 exactly. The pre-registered
@@ -326,8 +322,7 @@ criterion for a large gap, a worst-offset rate at least 3 times the mean-safe ra
 budget on both models, with ratios of 6.5-12.8 on the main grid. These ratios are lower bounds:
 the share of 250M probes whose mean criterion is met at the grid's smallest rate grows from 66% at
 $\epsilon=0.05$ to 81%, 95% and more than 99% at 0.10, 0.20 and 0.50, which is also why the ratio stops rising at
-0.50. The absolute premium is budget-specific: at 250M it falls from 0.733 at $\epsilon=0.05$ to 0.231
-at $\epsilon=0.50$.
+0.50. The absolute premium is budget-specific (Table 3).
 
 **Table 3.** Mean suffix-safe rate (fraction of $d_c$) under the mean ($k=32$) and worst-offset ($k=1$) criteria at four budgets, recomputed from stored per-offset records on the main grid (smallest rate 16 channels, 0.031 of $d_c$ for both models). Ratio is max over mean; because most mean-criterion rates sit at the grid floor, each ratio is a lower bound.
 
@@ -338,8 +333,7 @@ at $\epsilon=0.50$.
 | 0.20 | 0.040 | 0.514 | 12.8 | 0.474 | 0.048 | 0.549 | 11.5 | 0.501 |
 | 0.50 | 0.031 | 0.263 | 8.4 | 0.231 | 0.032 | 0.276 | 8.7 | 0.244 |
 
-**Horizon.** The mean criterion averages over $H$ offsets, so it loosens as $H$ grows; the
-worst-offset criterion does not. Table 4 recomputes both rates at 250M with only the first $H'$
+**Horizon.** Table 4 recomputes both rates at 250M with only the first $H'$
 offsets of each probe, and from the separate $H=128$ run (post hoc). The worst-offset rate rises
 slowly, from 0.547 at $H'=4$ to 0.743 at $H'=128$, while the mean-safe rate falls from 0.238 to 0.032,
 so the ratio grows from 2.3 to 23. What is stable is the worst-offset requirement itself: a token
@@ -359,57 +353,42 @@ against 13% if it were uniform; excluding $j=0$ leaves the worst-offset rate alm
 | 64* | 0.040 | 0.731 | 18.2 | 94% |
 | 128* | 0.032 | 0.743 | 23.2 | 99% |
 
-**Cancellation criterion.** If the gap came only from letting gains at some offsets cancel harm at
-others, a criterion that counts only harm would close it. At 250M the positive-part criterion of
-Section 3.3 needs 0.103 of $d_c$, against 0.071 for the signed mean and 0.718 for the worst offset, so
-cancellation accounts for little of the gap.
+**Cancellation criterion.** Counting only harm (the positive-part criterion of Section 3.3) needs
+0.103 of $d_c$ at 250M, against 0.071 for the signed mean and 0.718 for the worst offset, so letting
+gains cancel harm accounts for little of the gap.
 
-**A metric that cannot offset.** The change in target-token cross-entropy can be negative. The KL
-divergence from the full model's next-token distribution to the truncated one cannot. On the same
+**A metric that cannot offset.** Unlike the loss change, the KL divergence from the full model's
+next-token distribution to the truncated one cannot be negative. On the same
 30M and 250M probes we recomputed $r^*$ with the per-offset KL in place of the loss change, at a
 pre-registered primary budget $\delta=0.05$ nat (Table 5). The worst-offset rate is 4.50 times the
 mean-safe rate at 30M (0.490 against 0.109 of $d_c$) and 4.58 times at 250M (0.451 against 0.099),
 which meets the pre-registered criterion of at least 3 but is about half the ratio under the signed
-loss. These are lower bounds too (81% and 70% of probes at the floor). At $\delta=0.10$ the ratios are
-4.53 and 5.84. At $\delta=0.01$, the least floored budget (35% and 30%), the ratios fall to 2.58 and
-2.44, below the criterion. We did not compute a flip-based safe rate; instead we measured greedy
-flips, which Dutta et al. [34] propose as a metric alongside KL, at the two loss-based rates. At the
+loss. These are lower bounds too (81% and 70% of probes at the floor). At $\delta=0.01$, the least floored budget (35% and 30%), the ratios fall to 2.58 and
+2.44, below the criterion. We also measured greedy flips [34] at the two loss-based rates. At the
 mean-safe rate, 74.6% (30M) and 77.3% (250M) of probes
 change the greedy token at least once within 32 offsets (4.4% and 5.3% of all offsets); at the
-worst-offset-safe rate, 19.1% and 25.0% do. Flips are sensitive to near-ties: at 250M, dropping only
-the last 6.25% or 12.5% of the channels already flips 13.4% and 20.7% of probes.
+worst-offset-safe rate, 19.1% and 25.0% do.
 
-**Order statistics.** To ask how much of the worst-offset requirement dispersion alone implies, we
-replaced, for each 250M probe and rate, the 32 deltas by 32 independent Gaussian draws with that
+**Order statistics.** To test what dispersion alone implies, we replaced, for each 250M probe and rate, the 32 deltas by 32 independent Gaussian draws with that
 row's own mean and standard deviation, and recomputed $r^*$ (Table 5). At $k=1$ the Gaussian null
 needs 0.663 of $d_c$ against the observed 0.718, a paired difference of 0.055 [0.044, 0.065], within
 the pre-registered 0.10. The pre-registered sign-randomized null, which keeps each row's absolute
 deviations from its mean and randomizes only their signs, needs 0.758, 0.040 above observed (the 0.10 threshold was stated for the
 Gaussian null). By our pre-registered reading, the worst-offset requirement is what dispersed loss
-changes imply by order statistics; we make no claim that it depends on which offsets are harmed. The Gaussian
-null overshoots the middle of the spectrum (by 0.131 and 0.104 at $k=16$ and 8). Both pre-registered
-nulls draw fresh noise at every rate, which the suffix rule penalizes, because the highest rate that
-fails by chance sets $r^*$. Drawing one noise vector per probe and reusing it at
-every rate (post hoc) lowers the Gaussian null to 0.621 at $k=1$, observed minus null 0.097
-[0.086, 0.109], an interval that straddles the pre-registered 0.10 threshold, so the Gaussian reading is
-sensitive to the per-rate redraw; it brings the sign-randomized null
-within 0.035 of the observed rate at every tail level (0.027 [0.013, 0.042] at $k=1$). The observed
-rows are heavier-tailed than Gaussian (standardized maximum 3.3 against 2.1 standard deviations), and
-the spectrum is nearly reproduced from the magnitudes of the per-offset deviations alone.
+changes imply by order statistics; we make no claim that it depends on which offsets are harmed. Both nulls redraw
+noise at every rate, which the suffix rule penalizes; reusing one draw per probe (post hoc) lowers the
+Gaussian null to 0.621 at $k=1$, observed minus null 0.097 [0.086, 0.109], which straddles the 0.10
+threshold, and brings the sign-randomized null within 0.035 of observed at every tail level. The spectrum is
+nearly reproduced from the magnitudes of the per-offset deviations alone.
 
-**Equal-norm perturbations.** At 30M and 250M we replaced truncation by a perturbation of the same
-size, adding to the full latent, in all layers at once, a random vector with the norm of that layer's
-discarded channels. One direction is drawn per probe and layer and kept fixed while its norm follows
-the truncation schedule over the rate grid. Under the mean criterion the null is within the
-pre-registered 0.10 of truncation, so by the prescribed reading the mean-safe rate reflects loss
-sensitivity to perturbations of that norm, not the information in the dropped channels. We state that
-reading but give it little weight, because it could not have failed on this grid: truncation's
-mean-safe rate is already within 0.04 of the grid floor, and the isotropic null sits at the floor
-(0.0625 at 30M, 0.031 at 250M). At $k=1$ the pre-registered isotropic null
+**Equal-norm perturbations.** At 30M and 250M we replaced truncation by adding to the full latent, in all layers at once, a random vector with the norm of that layer's
+discarded channels. One direction is drawn per probe and layer and kept fixed over the rate grid. Under the mean
+criterion the null is within the pre-registered 0.10 of truncation, a reading we give little weight:
+it could not have failed, as truncation's mean-safe rate is within 0.04 of the grid floor. At $k=1$ the pre-registered isotropic null
 needs 0.566 and 0.434, which is 0.175 [0.148, 0.202] and 0.284 [0.264, 0.304] less than truncation:
 at the worst offset, truncation is harsher than isotropic noise of equal norm, so the norm of what is
-removed does not by itself set the requirement. Because isotropic noise may fall partly in directions
-the up-projections ignore, we also drew the perturbation from each layer's latent covariance
+removed does not by itself set the requirement. As isotropic noise may fall where the up-projections
+do not look, we also drew the perturbation from each layer's latent covariance
 (exploratory). On average this null matches truncation at every tail level: at $k=1$ it needs 0.737
 and 0.703 (paired differences $-0.003$ [$-0.027$, $+0.019$] and $-0.015$ [$-0.034$, $+0.005$]). It does
 not match per token: the per-probe correlation of its worst-offset rate with truncation's is 0.44 and
@@ -432,9 +411,8 @@ not match per token: the per-probe correlation of its worst-offset rate with tru
 | 250M | sign-randomized deviations | pre-registered | 0.108 | 0.758 |
 | 250M | sign-randomized, one draw shared across rates | post hoc | 0.084 | 0.691 |
 
-On DeepSeek-V2-Lite the same nulls are exploratory only, because the rerun reproduced the main run's
-per-probe rates on 93% of probes rather than the pre-registered 99%; within that run they point the
-same way (Appendix H).
+On DeepSeek-V2-Lite the same nulls are exploratory (the rerun reproduced 93% of per-probe rates,
+not the pre-registered 99%) and point the same way (Appendix H).
 
 ### 5.3 Almost every token is harmed at some offset
 
@@ -514,7 +492,8 @@ mask a projection onto the leading directions (Appendix D).
 In our three models (Table 7) rotation removes about 50 points of the worst-offset requirement at
 every scale, with paired intervals far from zero; in DeepSeek-V2-Lite it removes 11.3 points, and 59 of
 384 probes still need the entire latent (106 in coordinates). Rotation helps at every tail level in
-every model, but the size of the effect does not transfer (Appendix D).
+every model, but the size of the effect does not transfer (Appendix D; Table 9 compares the two
+bases at equal bytes).
 
 The simplest reading is that our small TinyStories models are unrepresentatively compressible in a
 rotated basis, consistent with the low effective rank reported for another small MLA model [9], and
@@ -529,12 +508,10 @@ layer 0 as well, while the packed cache keeps layer 0 at full width.
 
 Learned per-token cache allocation exists for rank [40] and for bit width [63]. We evaluate one such
 allocator at exactly matched bytes. Its pre-registered endpoint is mean loss, frozen before this
-paper's per-position analysis existed, and its per-position exceedance was not measured; this section
-therefore tests only whether learned placement beats simpler placement under that endpoint.
+paper's per-position analysis existed; Table 9 applies the per-position metric afterwards.
 
 **Setup.** A packed cache stores each token's saliency-ordered prefix, with layer 0 at full width;
-its bytes depend on the rates only through their sum, so equal rate sums give identical bytes
-(Appendix B). A two-layer MLP reads the state entering layer 1 and picks one of 4, 14 or 18 tiers per
+equal rate sums give identical bytes (Appendix B). A two-layer MLP reads the state entering layer 1 and picks one of 4, 14 or 18 tiers per
 token for all later layers, trained with the base model frozen on language-model loss plus a rate
 penalty (Appendix A). A configuration passes when the 95% interval of the paired loss difference
 against random placement at the router's exact per-sequence bytes lies below zero.
@@ -551,24 +528,40 @@ against random placement at the router's exact per-sequence bytes lies below zer
 **Results.** The router passes at 30M and 122M, fails at 250M with four tiers, and passes with 18
 tiers under a protocol designed after the coarse result and run on the same windows, which is weaker
 evidence (Appendix B); we do not combine the four into one multi-scale claim. Placement matters
-(permuting the router's own tiers is worse everywhere; Appendix C), but random placement is a weak
+(Appendix C), but random placement is a weak
 baseline. At exactly the router's bytes, a frequency-smoothed per-token lookup table fitted to the
 router's own decisions ties it in three configurations and beats it in the fourth, and inverse token
 frequency ties it in three and beats it at 250M with four tiers by 0.0071 nat [0.0028, 0.0114] (both
 exploratory; Appendix C). We have no evidence that context beyond the current token helps.
 
-**Against quantization.** On the 24 windows of Table 2, per-token symmetric absmax quantization of
-the latent, without tuning (RoPE key in full precision, one fp16 scale per token and layer), costs
-almost nothing. int8 stores the latent in 0.504 (30M) and 0.502 (250M) of its fp16 bytes, with mean
-loss changes of at most 0.0001 nat in magnitude and no position above $\epsilon$; int4 uses 0.254 and
-0.252, with +0.0007 and +0.0018 nat and 5.6% and 5.5% of positions above $\epsilon$. The router's packed cache stores 60-69% of full-MLA bytes (whole cache,
-including the RoPE key) at +0.10 to +0.18 nat, so int8 quantization dominates it on bytes: counting the RoPE key and scales in fp16,
-int8 stores 0.56 (30M) and 0.53 (250M) of a full fp16 MLA cache. This is in line with
-work that stores the MLA latent in FP8 [55, 56] or fewer bits [57, 58, 59, 64], and with BellowsKV
-[67], which finds that at equal memory, reducing the dimension of a shared per-token latent loses far
-more accuracy than quantizing it. We did not test
-quantizing the packed cache itself, or allocating rank and bit width jointly [60, 68]. The packed cache
-also brings no peak-memory or throughput gain and decodes 2.4x slower per step (Appendix F).
+**Table 9.** Share of positions with loss change above $\epsilon=0.10$ nat on all positions of the Table 2 windows (not Table 8's fresh windows) and mean loss change at 250M, 4 tiers. Bytes (30M / 250M 4 tiers / 18 tiers): whole cache over a dense MLA cache of the same precision (fp32 packed, fp16 quantized); lookup and random match the router's per-sequence bytes, uniform arms keep round(router mean rate) channels. Router and lookup rows are largely in-sample (the router's oracle windows: 16 train, 4 validation, 4 test; lookup fitted on train).
+
+| Arm | Bytes | 30M | 250M, 4 tiers | 250M, 18 tiers | $\Delta$loss, 250M |
+|---|---:|---:|---:|---:|---:|
+| fp16 (numerical floor) | n/a | 0.0% | 0.0% | 0.0% | -0.0001 |
+| int8 latent | 55.9 / 53.1% | 0.0% | 0.0% | 0.0% | +0.0001 |
+| int4 latent | 33.7 / 29.6% | 5.6% | 5.5% | 5.5% | +0.0018 |
+| Router | 68.1 / 66.5 / 60.0% | 36.5% | 39.2% | 43.2% | +0.0979 |
+| Per-token lookup | 68.1 / 66.5 / 60.0% | 38.3% | 39.4% | 43.9% | +0.0968 |
+| Exact-byte random | 68.1 / 66.5 / 60.0% | 42.1% | 39.8% | 45.2% | +0.1015 |
+| Uniform, coordinates | 68.0 / 66.4 / 60.1% | 42.5% | 39.8% | 45.2% | +0.1016 |
+| Uniform, principal directions | 68.0 / 66.4 / 60.1% | 0.9% | 0.8% | 2.0% | +0.0011 |
+
+**Per position and against quantization.** Table 9 compares every method, including untuned per-token
+absmax quantization of the latent (one fp16 scale per token and layer, RoPE key kept), on all positions
+of the 24 windows of Table 2, in an analysis pre-registered after those windows had been examined. The fp16 floor puts no position above 0.10 nat, so $\epsilon$ sits above numerical noise; int8 puts
+none above it in any configuration, so its dominance over the router holds per position (paired
+intervals at least 35 points below zero). Every coordinate-basis allocation leaves 37-45% of positions
+over budget; the router beats random by 5.6 and 2.0 points at 30M and with 18 tiers, not with 4, ties
+the lookup at 250M, and keeps the lowest share of the four on the 4 test windows alone. Uniform
+principal-direction truncation leaves at most 2.0% over budget, the practical consequence of Section
+5.5 for our models; we did not run this on DeepSeek-V2-Lite, where rotation removes only 11 points.
+
+On bytes alone int8 also dominates the router (0.56 and 0.53 of a full fp16 MLA cache, against
+60-69%), as in work storing the MLA latent in FP8 [55, 56] or fewer bits [57, 58, 59, 64] and in
+BellowsKV [67], where at equal memory shrinking a shared latent loses far more than quantizing it. We
+did not test quantizing the packed cache or joint rank and bit-width allocation [60, 68]; the packed
+cache also decodes 2.4x slower per step, with no memory or throughput gain (Appendix F).
 
 ## 7. Limitations
 
@@ -578,7 +571,7 @@ is confounded with training budget. The external replication on DeepSeek-V2-Lite
 spectrum, the budget sweep and the basis ablation on one checkpoint, one text distribution and 384
 probes; the router was not run on it, and its nulls and joint test are exploratory because the rerun
 did not reproduce the main-run rates to the pre-registered tolerance (Appendix H). The GPT-2 check
-covers only the spectrum endpoints, in principal directions of a per-head KV cache. The controls of
+covers only the spectrum endpoints. The controls of
 Section 5.2 and the extended low-rank grid were run at 30M and 250M (and partly on DeepSeek-V2-Lite),
 not at 122M.
 
@@ -591,10 +584,8 @@ greedy flips were measured only at the two loss-derived rates. Under KL it is ab
 nat it falls below our criterion. KL measures how far the output distribution moves, not whether it
 gets worse [61], and greedy flips include near-ties. None of these is a task-level or generation-level evaluation.
 
-**What the nulls show.** The order-statistic nulls (250M only) show that the worst-offset rate
-follows from the size and shape of the per-offset deviations, not where those deviations come from;
-the equal-norm nulls use one random direction per probe and layer. Neither shows that the dropped
-channels are uninformative in general.
+**What the nulls show.** The order-statistic nulls (250M only) show what dispersion alone implies;
+they cannot show that the dropped channels are uninformative in general.
 
 **What $r^*$ is.** Rate-loss curves are frequently nonmonotone (Appendix G), so $r^*$ is a
 conservative suffix rule on a discrete grid (0.718 at 250M, against 0.693 under a first-crossing
@@ -603,7 +594,8 @@ locally (Appendix E), and the joint test of Section 5.4 covers one model and one
 per sequence.
 
 **Router and auditability.** The router's pre-registered endpoint was mean loss, registered before
-the per-position thesis of this paper, and its per-position exceedance was not measured. The 250M-fine
+the per-position thesis of this paper; the per-position comparison (Table 9) covers 30M and 250M, not
+122M or DeepSeek-V2-Lite, and is largely in-sample for the router and lookup. The 250M-fine
 confirmation reused windows whose coarse-grid outcomes had
 been seen, the heuristic comparisons are exploratory, and we have not compared against eviction
 baselines or combined the packed cache with quantization. For 30M and 122M only hash-verified
@@ -611,16 +603,15 @@ aggregate spectrum summaries survive, so those spectra cannot be re-audited per 
 
 ## 8. Conclusion
 
-At $\epsilon=0.1$ nat and a 32-token horizon, keeping each of a token's next 32 losses within budget
-costs 72-79% of the MLA latent in its own coordinates, while keeping their mean within budget costs
-almost nothing, for almost every token. The level of that requirement is stable across horizons
-and models; the ratio is not, and a rotated basis lowers the level by about 50 points in our
-small models but by 11 in DeepSeek-V2-Lite. Applied jointly, mean-safe rates hold the sequence-mean
-loss change at the budget while 29% of positions exceed it. Averaging over future positions cannot see
-this harm, so token-wise compression should be reported with the share of positions above a
-per-position budget at matched bytes, not only with mean loss. By that standard int8 quantization of
-the latent meets the budget at every position, and our learned router, which does no better than a
-per-token lookup table at equal bytes, is dominated by it.
+At $\epsilon=0.1$ nat and a 32-token horizon, keeping each of a token's next 32 loss changes within
+budget costs 72-79% of the MLA latent in its own coordinates, while keeping their mean within budget
+costs almost nothing. The ratio depends on the horizon and the budget; the level rises far less with
+the horizon, and a rotated basis lowers it by about 50 points in our small models but by 11 in
+DeepSeek-V2-Lite. Applied jointly, mean-safe rates hold the mean loss change at the budget while 29%
+of positions exceed it. Token-wise compression should therefore be reported with the share of
+positions above a per-position budget at matched bytes. By that standard, in our models, int8
+quantization and uniform principal-direction truncation keep (nearly) all positions within budget,
+while every coordinate-basis allocation, the router included, leaves 37-45% over it.
 
 ## References
 
@@ -923,7 +914,7 @@ realized tier multiset and only decides which positions get which tier (highest 
 ties broken at random and averaged over five draws), the frame of the shuffle control. Every
 evaluation asserts byte equality with the router.
 
-**Table 9.** Router minus rule loss (nat) for every configuration and rule, with the rule choosing its own histogram (with 95% CI) or restricted to the router's tier multiset.
+**Table 10.** Router minus rule loss (nat) for every configuration and rule, with the rule choosing its own histogram (with 95% CI) or restricted to the router's tier multiset.
 
 | Configuration | Rule | Router $-$ rule, own histogram | 95% CI | Router $-$ rule, router's histogram |
 |---|---|---:|---|---:|
@@ -979,10 +970,10 @@ of the width, far from where a linearization taken at full width applies. The mo
 by under a point at 30M and 250M and ties principal directions at 122M, with about half of all
 probes tied. Under rotated bases more probes have a nonmonotone rate-loss curve (59% to 82% at 30M, 78% to
 98% at 250M), and rotated-basis mean-criterion values sit on the grid's smallest entry and are upper
-bounds. The coordinate arm reproduces the main-text endpoints and histograms exactly. Table 10 gives
+bounds. The coordinate arm reproduces the main-text endpoints and histograms exactly. Table 11 gives
 all four bases for DeepSeek-V2-Lite.
 
-**Table 10.** DeepSeek-V2-Lite: mean suffix-safe rate as a fraction of $d_c$ in the four bases.
+**Table 11.** DeepSeek-V2-Lite: mean suffix-safe rate as a fraction of $d_c$ in the four bases.
 
 | $k$ (of 32) | coord | pca | grad | model metric |
 |---:|---:|---:|---:|---:|
@@ -1022,7 +1013,7 @@ exclude growth with scale (`notes/pair_interaction_prediction5.md`).
 We benchmarked prefill followed by 128 incremental decode steps on a Tesla T4, comparing full-width
 dense MLA, a uniform packed cache at the router's realized mean rate, and the router's packed cache.
 
-**Table 11.** Prefill followed by 128 decode steps on a Tesla T4, router packed cache against full-width MLA. Cache bytes and decode times come from the paired append benchmark; peak memory from the later rerun with the harness fix described below.
+**Table 12.** Prefill followed by 128 decode steps on a Tesla T4, router packed cache against full-width MLA. Cache bytes and decode times come from the paired append benchmark; peak memory from the later rerun with the harness fix described below.
 
 | Model | Cache bytes, router / full | Peak allocated, router / full | Decode step, router (vs full) |
 |---|---:|---:|---:|
@@ -1045,7 +1036,7 @@ vectorized operations cut the regression to 3.00x and 2.96x, verified by 500 ran
 cross-checks against the original implementations with zero mismatches. Reordering the flat buffer
 (sequence, batch) made appending a concatenation, and moving per-step defensive validation to where
 its guarantee is established removed the dominant remaining cost. This gives the 2.42x and 2.37x of
-Table 11, measured as a paired benchmark against the previous version inside one T4 job (dense
+Table 12, measured as a paired benchmark against the previous version inside one T4 job (dense
 control moved by 1.1% at 30M and 0.4% at 122M), and verified by bit-identical end-to-end decode logits, ranks and cache
 bytes. An earlier version of the benchmark reported a 3.5-4.2% peak-memory reduction; it was a
 harness artifact (only the router path released its prefill logits before decoding) and disappears
