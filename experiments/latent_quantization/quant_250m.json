@@ -15,7 +15,7 @@
   "block_size": 384,
   "quantization": {
     "int8": {
-      "latent_bytes_fraction_of_fp16": 0.50390625,
+      "latent_bytes_fraction_of_fp16": 0.501953125,
       "mean_loss_change_nats": {
         "mean": 5.04077943332959e-05,
         "sequence_bootstrap_95pct_ci": [
@@ -23,10 +23,11 @@
           0.00011436862914597032
         ]
       },
-      "fraction_of_positions_above_epsilon": 0.0
+      "fraction_of_positions_above_epsilon": 0.0,
+      "latent_bytes_fraction_correction": "2026-12-14: recomputed as bits/16 + 1/d_c (one fp16 scale per token and layer); the run wrote 0.50390625 using 2/d_c, which counted the scale twice. Measured losses unchanged. Same formula as experiments/analyze_latent_quantization.py."
     },
     "int4": {
-      "latent_bytes_fraction_of_fp16": 0.25390625,
+      "latent_bytes_fraction_of_fp16": 0.251953125,
       "mean_loss_change_nats": {
         "mean": 0.0018105601193383336,
         "sequence_bootstrap_95pct_ci": [
@@ -34,7 +35,8 @@
           0.003509810888620753
         ]
       },
-      "fraction_of_positions_above_epsilon": 0.0546875
+      "fraction_of_positions_above_epsilon": 0.0546875,
+      "latent_bytes_fraction_correction": "2026-12-14: recomputed as bits/16 + 1/d_c (one fp16 scale per token and layer); the run wrote 0.25390625 using 2/d_c, which counted the scale twice. Measured losses unchanged. Same formula as experiments/analyze_latent_quantization.py."
     }
   },
   "joint_allocation": {
