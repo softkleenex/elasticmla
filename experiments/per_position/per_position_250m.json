@@ -1,0 +1,885 @@
+{
+  "status": "complete",
+  "analysis": "R11 per-position exceedance at matched bytes (pre-registered)",
+  "preregistration": {
+    "note": "notes/2026-12-14_r11_per_position_plan.md",
+    "commit": "8a4b1d4"
+  },
+  "device": "cuda",
+  "torch_version": "2.11.0+cu130",
+  "inputs_sha256": {
+    "checkpoint": "8a8774502016bb98a97eeb6f90de7af23f70f82283f933c6bd70fd2a315d275b",
+    "data": "03246b576bb789ac6bf15996fd642167008620f2ee96d8a45496d69c13f073ce",
+    "reference_summary": "5ef56fa59607438900bc1ac4110b38acbeaebd6ee2901a2d4bffe0def2f97acc",
+    "quant_reference": "e4e90aac215eac24f3ad9e0bf3e1b15ead82daf4ed1e3ba0dc6635486f2092fd",
+    "protocol_manifest": "d608036b06613459c2aa21b986b9c3e161074b97005e022c1641d28b362de433",
+    "reference_records": "25429bdacc52a298e4c1aca06171b3684fa1d910f14ea5d453c37c40c11bd4b7",
+    "analysis_source": "c234567630b11e25c4d5baef0881a489ec282a27ad2c65e727f488f4d0d8fbac",
+    "latent_quantization_source": "5cb790ed1170247737ada24e2ab666ef9336109a80e43fe25b9f95ed1886c09b",
+    "basis_dependence_source": "11879113fc67bbea33cea30e2f14b76d90ce65f1a0546d2703267cd8153f7e3d",
+    "causal_heuristic_source": "c687ac53f41116ed5a42e38d11e1cf1a056d8cd96119950203627194886800cd"
+  },
+  "seeds": {
+    "random_placement": "300000000 + 91827 * 10000 + window * 100 + draw",
+    "bootstrap_base": 88100,
+    "calibration": "12341 + repeat",
+    "evaluation_windows": 23452
+  },
+  "epsilons_nats": [
+    0.05,
+    0.1
+  ],
+  "bootstrap_draws": 10000,
+  "n_windows": 24,
+  "positions_per_window": 384,
+  "n_positions": 9216,
+  "window_starts": [
+    1000643,
+    1063653,
+    1080621,
+    1104538,
+    1119700,
+    1163372,
+    1201333,
+    1335106,
+    1361746,
+    1389061,
+    1416662,
+    1439468,
+    1462144,
+    1510122,
+    1553783,
+    1630944,
+    1651304,
+    1652574,
+    1665902,
+    1667691,
+    1718708,
+    1748530,
+    1763681,
+    1785995
+  ],
+  "d_c": 512,
+  "d_rope": 32,
+  "n_layers": 16,
+  "byte_conventions": {
+    "packed": "model.packed_cache_num_bytes (fp32 values + offsets + ranks + RoPE key); fraction is of a fixed dense fp32 MLA cache T * L * (d_c + d_rope) * 4",
+    "quantized": "latent: bits/16 + 1/d_c of an fp16 latent; whole cache: quantized latent + fp16 scale + fp16 RoPE key over an fp16 MLA entry"
+  },
+  "implementation_details": [
+    "reference is the dense fp32 forward base(x); int8/int4 use the R4 hook forward, which is the same dense computation",
+    "router, random, lookup and uniform arms run through the packed cache path; layer 0 is full width in all of them, like the router",
+    "uniform rank = round(router mean downstream rank over the 24 windows), per configuration",
+    "PCA basis: eigenvectors of uncentred E[cc^T] on the 3 x 16 Section 5.5 calibration windows",
+    "reading (c) uses epsilon = 0.10 (the paper's epsilon); 0.05 paired differences are descriptive",
+    "optional eviction arm not run"
+  ],
+  "sanity_checks": {
+    "r4_reproduction": {
+      "int8": {
+        "stored_fraction_above_0.10": 0.0,
+        "reproduced_fraction_above_0.10": 0.0,
+        "stored_mean_loss_change": 5.04077943332959e-05,
+        "reproduced_mean_loss_change": 5.040779242746238e-05,
+        "passed": true
+      },
+      "int4": {
+        "stored_fraction_above_0.10": 0.0546875,
+        "reproduced_fraction_above_0.10": 0.0546875,
+        "stored_mean_loss_change": 0.0018105601193383336,
+        "reproduced_mean_loss_change": 0.0018105602207367788,
+        "passed": true
+      }
+    },
+    "r4_tolerances": {
+      "fraction": 0.002,
+      "mean": 0.0001
+    },
+    "pca_rotation_full_rank_max_abs_logit_deviation": 2.384185791015625e-05,
+    "packed_full_rank_vs_dense_max_abs_loss_difference": 0.0
+  },
+  "shared_arms": {
+    "fp16": {
+      "share_above_0.05": {
+        "value": 0.000759548611111111,
+        "sequence_bootstrap_95pct_ci": [
+          0.00021701388888888888,
+          0.0014105902777777778
+        ]
+      },
+      "share_above_0.10": {
+        "value": 0.0,
+        "sequence_bootstrap_95pct_ci": [
+          0.0,
+          0.0
+        ]
+      },
+      "mean_loss_change_nats": {
+        "value": -9.060179110588331e-05,
+        "sequence_bootstrap_95pct_ci": [
+          -0.00023617562386315022,
+          3.556028872928354e-05
+        ]
+      },
+      "max_position_loss_change_nats": 0.06192970275878906,
+      "bytes": "no compression (numerical floor: autocast fp16 vs fp32)"
+    },
+    "int8": {
+      "share_above_0.05": {
+        "value": 0.00010850694444444444,
+        "sequence_bootstrap_95pct_ci": [
+          0.0,
+          0.0003255208333333333
+        ]
+      },
+      "share_above_0.10": {
+        "value": 0.0,
+        "sequence_bootstrap_95pct_ci": [
+          0.0,
+          0.0
+        ]
+      },
+      "mean_loss_change_nats": {
+        "value": 5.040779242746238e-05,
+        "sequence_bootstrap_95pct_ci": [
+          -1.0081929838169473e-05,
+          0.00011435650003415667
+        ]
+      },
+      "max_position_loss_change_nats": 0.053478240966796875,
+      "latent_bytes_fraction_of_fp16": 0.501953125,
+      "whole_cache_fraction_of_fp16_mla": 0.53125
+    },
+    "int4": {
+      "share_above_0.05": {
+        "value": 0.13487413194444445,
+        "sequence_bootstrap_95pct_ci": [
+          0.1271701388888889,
+          0.14301215277777776
+        ]
+      },
+      "share_above_0.10": {
+        "value": 0.0546875,
+        "sequence_bootstrap_95pct_ci": [
+          0.048502604166666664,
+          0.061197916666666664
+        ]
+      },
+      "mean_loss_change_nats": {
+        "value": 0.0018105602207367788,
+        "sequence_bootstrap_95pct_ci": [
+          0.00014194707983185658,
+          0.003536559530962551
+        ]
+      },
+      "max_position_loss_change_nats": 0.5916299819946289,
+      "latent_bytes_fraction_of_fp16": 0.251953125,
+      "whole_cache_fraction_of_fp16_mla": 0.2959558823529412
+    }
+  },
+  "configurations": {
+    "250m": {
+      "policy_file": "joint_lambda_0p4.pt",
+      "tiers": [
+        32,
+        128,
+        320,
+        512
+      ],
+      "inputs_sha256": {
+        "policy": "bba6a67f6710a0ec87f37448cf182a30bc8080eb4a4c8b3aab82dd78460f1756",
+        "fresh_result": "033b1087010df2ca881d2e4810f297676450b62397731ae5fe085004addb469b",
+        "fresh_audit": "f5ca0e85f16db793f46a9c450959bccb53f7e04c85209f1b20985288b5f161f4",
+        "heuristic_result": "8c40c2014f4cb5e48fce8aa10f67277fbe8128af0777f024d472a5796ace0535",
+        "oracle_summary": "6d1cdec5910b8ed6033064e9c0ada6f90416eba2008a40ff4a82ac94b69cfd88",
+        "oracle_records": "ba10e4175ed3d866e73855b73ee8f3012a6ed96b68dd3c8a9071223ca23f0644",
+        "split_source": "300e651ca0e137bd1b3731b3614b7b4c9020f064300f27c1a60fe11b4bbd04bd"
+      },
+      "router_mean_downstream_rate": 315.2708333333333,
+      "uniform_rank": 315,
+      "fixed_dense_mla_bytes": 13369344,
+      "lookup_global_mean_rank": 315.171875,
+      "window_splits": [
+        "val",
+        "train",
+        "train",
+        "train",
+        "train",
+        "train",
+        "train",
+        "val",
+        "train",
+        "test",
+        "train",
+        "train",
+        "test",
+        "val",
+        "train",
+        "train",
+        "train",
+        "train",
+        "train",
+        "test",
+        "train",
+        "test",
+        "val",
+        "train"
+      ],
+      "fresh_window_replay": {
+        "windows": [
+          {
+            "start": 992690,
+            "stored_router_loss": 2.270343065261841,
+            "router_loss": 2.270343065261841,
+            "stored_lookup_loss": 2.2768828868865967,
+            "lookup_loss": 2.2768828868865967
+          },
+          {
+            "start": 1007366,
+            "stored_router_loss": 2.087146043777466,
+            "router_loss": 2.087146043777466,
+            "stored_lookup_loss": 2.087679862976074,
+            "lookup_loss": 2.0876801013946533
+          }
+        ],
+        "tolerance_nats": 0.005,
+        "passed": true,
+        "scope": "replay of stored mean losses only; nothing reported on fresh windows"
+      },
+      "arms": {
+        "router": {
+          "share_above_0.05": {
+            "value": 0.46701388888888884,
+            "sequence_bootstrap_95pct_ci": [
+              0.45562065972222227,
+              0.478515625
+            ]
+          },
+          "share_above_0.10": {
+            "value": 0.39214409722222227,
+            "sequence_bootstrap_95pct_ci": [
+              0.37934027777777773,
+              0.4044053819444444
+            ]
+          },
+          "mean_loss_change_nats": {
+            "value": 0.09791389397836071,
+            "sequence_bootstrap_95pct_ci": [
+              0.08588043544581946,
+              0.10966638798648176
+            ]
+          },
+          "max_position_loss_change_nats": 6.557125926017761,
+          "mean_packed_bytes": 8890016.0,
+          "fraction_of_fixed_dense_mla_bytes": 0.6649552887561274,
+          "byte_matching": "own"
+        },
+        "random": {
+          "share_above_0.05": {
+            "value": 0.47134874131944454,
+            "sequence_bootstrap_95pct_ci": [
+              0.4597600640190973,
+              0.48342597113715285
+            ]
+          },
+          "share_above_0.10": {
+            "value": 0.3978678385416668,
+            "sequence_bootstrap_95pct_ci": [
+              0.3863170030381945,
+              0.4090713161892362
+            ]
+          },
+          "mean_loss_change_nats": {
+            "value": 0.10152290387337641,
+            "sequence_bootstrap_95pct_ci": [
+              0.08940063148529928,
+              0.11402231284734263
+            ]
+          },
+          "max_position_loss_change_nats": 6.81571090221405,
+          "mean_packed_bytes": 8890016.0,
+          "fraction_of_fixed_dense_mla_bytes": 0.6649552887561274,
+          "byte_matching": "exact per sequence (asserted)",
+          "draws": 20,
+          "note": "shares are per-position exceedance frequencies averaged over draws; mean change averaged over draws; max over all draws"
+        },
+        "lookup": {
+          "share_above_0.05": {
+            "value": 0.46430121527777773,
+            "sequence_bootstrap_95pct_ci": [
+              0.45171440972222227,
+              0.47656521267361107
+            ]
+          },
+          "share_above_0.10": {
+            "value": 0.39431423611111116,
+            "sequence_bootstrap_95pct_ci": [
+              0.3815104166666667,
+              0.4059244791666667
+            ]
+          },
+          "mean_loss_change_nats": {
+            "value": 0.09678760167000454,
+            "sequence_bootstrap_95pct_ci": [
+              0.08522313339964392,
+              0.10889316815326754
+            ]
+          },
+          "max_position_loss_change_nats": 6.638481974601746,
+          "mean_packed_bytes": 8890016.0,
+          "fraction_of_fixed_dense_mla_bytes": 0.6649552887561274,
+          "byte_matching": "exact per sequence (asserted)"
+        },
+        "uniform_coord": {
+          "share_above_0.05": {
+            "value": 0.4718967013888889,
+            "sequence_bootstrap_95pct_ci": [
+              0.4606119791666667,
+              0.4840494791666667
+            ]
+          },
+          "share_above_0.10": {
+            "value": 0.3981119791666667,
+            "sequence_bootstrap_95pct_ci": [
+              0.38508843315972224,
+              0.41167534722222227
+            ]
+          },
+          "mean_loss_change_nats": {
+            "value": 0.10160281930659393,
+            "sequence_bootstrap_95pct_ci": [
+              0.08864755116425942,
+              0.11569450117306655
+            ]
+          },
+          "max_position_loss_change_nats": 6.963278651237488,
+          "mean_packed_bytes": 8883776.0,
+          "fraction_of_fixed_dense_mla_bytes": 0.6644885493259803,
+          "byte_matching": "reported, not matched",
+          "rank": 315
+        },
+        "uniform_pca": {
+          "share_above_0.05": {
+            "value": 0.055881076388888895,
+            "sequence_bootstrap_95pct_ci": [
+              0.04937065972222222,
+              0.06282552083333333
+            ]
+          },
+          "share_above_0.10": {
+            "value": 0.008246527777777778,
+            "sequence_bootstrap_95pct_ci": [
+              0.006184895833333333,
+              0.010310872395833294
+            ]
+          },
+          "mean_loss_change_nats": {
+            "value": 0.001112828776533724,
+            "sequence_bootstrap_95pct_ci": [
+              0.0004177082423557559,
+              0.0017946879734617217
+            ]
+          },
+          "max_position_loss_change_nats": 0.5467033386230469,
+          "mean_packed_bytes": 8883776.0,
+          "fraction_of_fixed_dense_mla_bytes": 0.6644885493259803,
+          "byte_matching": "reported, not matched",
+          "rank": 315
+        }
+      },
+      "paired_differences": {
+        "router_minus_random": {
+          "share_above_0.05": {
+            "value": -0.004334852430555651,
+            "sequence_bootstrap_95pct_ci": [
+              -0.011285671657986215,
+              0.0023818630642360133
+            ]
+          },
+          "share_above_0.10": {
+            "value": -0.005723741319444533,
+            "sequence_bootstrap_95pct_ci": [
+              -0.012874620225694543,
+              0.0017472330729165727
+            ]
+          },
+          "mean_loss_change_nats": {
+            "value": -0.0036090098950157003,
+            "sequence_bootstrap_95pct_ci": [
+              -0.008943767880976802,
+              0.0015327377093858124
+            ]
+          }
+        },
+        "router_minus_lookup": {
+          "share_above_0.05": {
+            "value": 0.002712673611111121,
+            "sequence_bootstrap_95pct_ci": [
+              -0.003146701388888881,
+              0.009006076388888897
+            ]
+          },
+          "share_above_0.10": {
+            "value": -0.002170138888888888,
+            "sequence_bootstrap_95pct_ci": [
+              -0.008355034722222224,
+              0.0041232638888888925
+            ]
+          },
+          "mean_loss_change_nats": {
+            "value": 0.0011262923083561723,
+            "sequence_bootstrap_95pct_ci": [
+              -0.00277390730113659,
+              0.004383743779203754
+            ]
+          }
+        },
+        "int8_minus_router": {
+          "share_above_0.05": {
+            "value": -0.4669053819444445,
+            "sequence_bootstrap_95pct_ci": [
+              -0.47808159722222227,
+              -0.4552951388888889
+            ]
+          },
+          "share_above_0.10": {
+            "value": -0.39214409722222227,
+            "sequence_bootstrap_95pct_ci": [
+              -0.4044053819444444,
+              -0.37944878472222227
+            ]
+          },
+          "mean_loss_change_nats": {
+            "value": -0.09786348618593325,
+            "sequence_bootstrap_95pct_ci": [
+              -0.11000138521319625,
+              -0.08622594406420782
+            ]
+          }
+        }
+      },
+      "reading_c": {
+        "rule": "int8 share above 0.10 below the router's, with the paired int8 - router interval excluding zero -> int8 dominance extends to the per-position metric",
+        "int8_share_above_0.10": 0.0,
+        "router_share_above_0.10": 0.39214409722222227,
+        "int8_minus_router_95pct_ci": [
+          -0.4044053819444444,
+          -0.37944878472222227
+        ],
+        "extended": true,
+        "reading": "int8 dominance extends to the per-position metric"
+      },
+      "held_out_test_windows_descriptive": {
+        "n_windows": 4,
+        "values": {
+          "router": {
+            "share_above_0.05": 0.4772135416666667,
+            "share_above_0.10": 0.4127604166666667,
+            "mean_loss_change_nats": 0.12262278575394407
+          },
+          "random": {
+            "share_above_0.05": 0.4847656250000001,
+            "share_above_0.10": 0.4170572916666668,
+            "mean_loss_change_nats": 0.12531046213298613
+          },
+          "lookup": {
+            "share_above_0.05": 0.48046874999999994,
+            "share_above_0.10": 0.4153645833333333,
+            "mean_loss_change_nats": 0.1181030955675689
+          },
+          "uniform_coord": {
+            "share_above_0.05": 0.48502604166666663,
+            "share_above_0.10": 0.41731770833333337,
+            "mean_loss_change_nats": 0.12382839571426896
+          },
+          "uniform_pca": {
+            "share_above_0.05": 0.052083333333333336,
+            "share_above_0.10": 0.009765625,
+            "mean_loss_change_nats": -3.3011065526740825e-05
+          },
+          "int8": {
+            "share_above_0.05": 0.0,
+            "share_above_0.10": 0.0,
+            "mean_loss_change_nats": -2.8920464282341147e-05
+          }
+        }
+      }
+    },
+    "250m_fine": {
+      "policy_file": "fine_lambda_0p8.pt",
+      "tiers": [
+        16,
+        32,
+        48,
+        64,
+        96,
+        128,
+        160,
+        192,
+        224,
+        256,
+        288,
+        320,
+        352,
+        384,
+        416,
+        448,
+        480,
+        512
+      ],
+      "inputs_sha256": {
+        "policy": "2402030240ff42952b94c93a6bca828a2fdde84676c635f4f65fa70bb34e4d49",
+        "fresh_result": "61b7443c0b1064e98c185e599b23596323d2d0376fbf8b831f0b0b20a4d18895",
+        "fresh_audit": "42fd3c44fec59f985512da4d6a9e72c7979d46f681d68117b67a2c1c803809cb",
+        "heuristic_result": "4683c94e8d7479dd3d4e52fd98058e9ddb8d61525416667ddb40156519432528",
+        "oracle_summary": "6d1cdec5910b8ed6033064e9c0ada6f90416eba2008a40ff4a82ac94b69cfd88",
+        "oracle_records": "ba10e4175ed3d866e73855b73ee8f3012a6ed96b68dd3c8a9071223ca23f0644",
+        "split_source": "300e651ca0e137bd1b3731b3614b7b4c9020f064300f27c1a60fe11b4bbd04bd"
+      },
+      "router_mean_downstream_rate": 277.85070546468097,
+      "uniform_rank": 278,
+      "fixed_dense_mla_bytes": 13369344,
+      "lookup_global_mean_rank": 279.375,
+      "window_splits": [
+        "val",
+        "train",
+        "train",
+        "train",
+        "train",
+        "train",
+        "train",
+        "val",
+        "train",
+        "test",
+        "train",
+        "train",
+        "test",
+        "val",
+        "train",
+        "train",
+        "train",
+        "train",
+        "train",
+        "test",
+        "train",
+        "test",
+        "val",
+        "train"
+      ],
+      "fresh_window_replay": {
+        "windows": [
+          {
+            "start": 992690,
+            "stored_router_loss": 2.358811140060425,
+            "router_loss": 2.358811140060425,
+            "stored_lookup_loss": 2.331854820251465,
+            "lookup_loss": 2.3318545818328857
+          },
+          {
+            "start": 1007366,
+            "stored_router_loss": 2.1187522411346436,
+            "router_loss": 2.1187522411346436,
+            "stored_lookup_loss": 2.143019914627075,
+            "lookup_loss": 2.143019676208496
+          }
+        ],
+        "tolerance_nats": 0.005,
+        "passed": true,
+        "scope": "replay of stored mean losses only; nothing reported on fresh windows"
+      },
+      "arms": {
+        "router": {
+          "share_above_0.05": {
+            "value": 0.49750434027777785,
+            "sequence_bootstrap_95pct_ci": [
+              0.4833984375,
+              0.5122612847222222
+            ]
+          },
+          "share_above_0.10": {
+            "value": 0.431640625,
+            "sequence_bootstrap_95pct_ci": [
+              0.4192708333333333,
+              0.44487847222222227
+            ]
+          },
+          "mean_loss_change_nats": {
+            "value": 0.13408925723724596,
+            "sequence_bootstrap_95pct_ci": [
+              0.1209500536660447,
+              0.14704146994824394
+            ]
+          },
+          "max_position_loss_change_nats": 4.975385904312134,
+          "mean_packed_bytes": 8027856.0,
+          "fraction_of_fixed_dense_mla_bytes": 0.6004674574908089,
+          "byte_matching": "own"
+        },
+        "random": {
+          "share_above_0.05": {
+            "value": 0.5191731770833334,
+            "sequence_bootstrap_95pct_ci": [
+              0.5062715657552085,
+              0.5316518825954862
+            ]
+          },
+          "share_above_0.10": {
+            "value": 0.452121310763889,
+            "sequence_bootstrap_95pct_ci": [
+              0.4401959906684029,
+              0.46413343641493066
+            ]
+          },
+          "mean_loss_change_nats": {
+            "value": 0.15817438264875652,
+            "sequence_bootstrap_95pct_ci": [
+              0.14233996699939777,
+              0.17413533406079776
+            ]
+          },
+          "max_position_loss_change_nats": 7.515894770622253,
+          "mean_packed_bytes": 8027856.0,
+          "fraction_of_fixed_dense_mla_bytes": 0.6004674574908089,
+          "byte_matching": "exact per sequence (asserted)",
+          "draws": 20,
+          "note": "shares are per-position exceedance frequencies averaged over draws; mean change averaged over draws; max over all draws"
+        },
+        "lookup": {
+          "share_above_0.05": {
+            "value": 0.5050998263888888,
+            "sequence_bootstrap_95pct_ci": [
+              0.49262152777777773,
+              0.5171440972222222
+            ]
+          },
+          "share_above_0.10": {
+            "value": 0.4388020833333333,
+            "sequence_bootstrap_95pct_ci": [
+              0.4279513888888889,
+              0.4499782986111111
+            ]
+          },
+          "mean_loss_change_nats": {
+            "value": 0.13817444944405397,
+            "sequence_bootstrap_95pct_ci": [
+              0.12320183450165823,
+              0.15416565781585614
+            ]
+          },
+          "max_position_loss_change_nats": 7.207213282585144,
+          "mean_packed_bytes": 8027856.0,
+          "fraction_of_fixed_dense_mla_bytes": 0.6004674574908089,
+          "byte_matching": "exact per sequence (asserted)"
+        },
+        "uniform_coord": {
+          "share_above_0.05": {
+            "value": 0.5187717013888888,
+            "sequence_bootstrap_95pct_ci": [
+              0.5052083333333334,
+              0.5321180555555556
+            ]
+          },
+          "share_above_0.10": {
+            "value": 0.4522569444444445,
+            "sequence_bootstrap_95pct_ci": [
+              0.43988715277777773,
+              0.4650607638888889
+            ]
+          },
+          "mean_loss_change_nats": {
+            "value": 0.158425329344312,
+            "sequence_bootstrap_95pct_ci": [
+              0.14162197288648237,
+              0.17570861638639354
+            ]
+          },
+          "max_position_loss_change_nats": 7.664271235466003,
+          "mean_packed_bytes": 8031296.0,
+          "fraction_of_fixed_dense_mla_bytes": 0.6007247625612745,
+          "byte_matching": "reported, not matched",
+          "rank": 278
+        },
+        "uniform_pca": {
+          "share_above_0.05": {
+            "value": 0.08246527777777778,
+            "sequence_bootstrap_95pct_ci": [
+              0.07443576388888888,
+              0.09092881944444443
+            ]
+          },
+          "share_above_0.10": {
+            "value": 0.02029079861111111,
+            "sequence_bootstrap_95pct_ci": [
+              0.01714409722222222,
+              0.023763020833333332
+            ]
+          },
+          "mean_loss_change_nats": {
+            "value": 0.0015659069171775682,
+            "sequence_bootstrap_95pct_ci": [
+              0.0007120845241453019,
+              0.0024494868298613644
+            ]
+          },
+          "max_position_loss_change_nats": 0.4156017303466797,
+          "mean_packed_bytes": 8031296.0,
+          "fraction_of_fixed_dense_mla_bytes": 0.6007247625612745,
+          "byte_matching": "reported, not matched",
+          "rank": 278
+        }
+      },
+      "paired_differences": {
+        "router_minus_random": {
+          "share_above_0.05": {
+            "value": -0.021668836805555675,
+            "sequence_bootstrap_95pct_ci": [
+              -0.03095703125000011,
+              -0.013123643663194554
+            ]
+          },
+          "share_above_0.10": {
+            "value": -0.02048068576388901,
+            "sequence_bootstrap_95pct_ci": [
+              -0.030132785373264005,
+              -0.011382107204861243
+            ]
+          },
+          "mean_loss_change_nats": {
+            "value": -0.024085125411510547,
+            "sequence_bootstrap_95pct_ci": [
+              -0.03180685386131564,
+              -0.01651967284218683
+            ]
+          }
+        },
+        "router_minus_lookup": {
+          "share_above_0.05": {
+            "value": -0.007595486111111109,
+            "sequence_bootstrap_95pct_ci": [
+              -0.01617024739583332,
+              0.0007595486111111096
+            ]
+          },
+          "share_above_0.10": {
+            "value": -0.007161458333333333,
+            "sequence_bootstrap_95pct_ci": [
+              -0.015842013888888885,
+              0.0017361111111111095
+            ]
+          },
+          "mean_loss_change_nats": {
+            "value": -0.004085192206807991,
+            "sequence_bootstrap_95pct_ci": [
+              -0.009829011652133818,
+              0.0017548706617096794
+            ]
+          }
+        },
+        "int8_minus_router": {
+          "share_above_0.05": {
+            "value": -0.4973958333333333,
+            "sequence_bootstrap_95pct_ci": [
+              -0.5120442708333334,
+              -0.4837239583333333
+            ]
+          },
+          "share_above_0.10": {
+            "value": -0.431640625,
+            "sequence_bootstrap_95pct_ci": [
+              -0.4454210069444444,
+              -0.4191623263888889
+            ]
+          },
+          "mean_loss_change_nats": {
+            "value": -0.13403884944481853,
+            "sequence_bootstrap_95pct_ci": [
+              -0.1470885549128789,
+              -0.12059865366316329
+            ]
+          }
+        }
+      },
+      "reading_c": {
+        "rule": "int8 share above 0.10 below the router's, with the paired int8 - router interval excluding zero -> int8 dominance extends to the per-position metric",
+        "int8_share_above_0.10": 0.0,
+        "router_share_above_0.10": 0.431640625,
+        "int8_minus_router_95pct_ci": [
+          -0.4454210069444444,
+          -0.4191623263888889
+        ],
+        "extended": true,
+        "reading": "int8 dominance extends to the per-position metric"
+      },
+      "held_out_test_windows_descriptive": {
+        "n_windows": 4,
+        "values": {
+          "router": {
+            "share_above_0.05": 0.5032552083333334,
+            "share_above_0.10": 0.451171875,
+            "mean_loss_change_nats": 0.16805144476938474
+          },
+          "random": {
+            "share_above_0.05": 0.5274088541666668,
+            "share_above_0.10": 0.47369791666666683,
+            "mean_loss_change_nats": 0.19383953932046064
+          },
+          "lookup": {
+            "share_above_0.05": 0.5182291666666666,
+            "share_above_0.10": 0.46289062499999994,
+            "mean_loss_change_nats": 0.1809010843024801
+          },
+          "uniform_coord": {
+            "share_above_0.05": 0.5240885416666666,
+            "share_above_0.10": 0.46744791666666663,
+            "mean_loss_change_nats": 0.18520171957265733
+          },
+          "uniform_pca": {
+            "share_above_0.05": 0.08333333333333334,
+            "share_above_0.10": 0.020182291666666668,
+            "mean_loss_change_nats": 0.0005659072231321005
+          },
+          "int8": {
+            "share_above_0.05": 0.0,
+            "share_above_0.10": 0.0,
+            "mean_loss_change_nats": -2.8920464282341147e-05
+          }
+        }
+      }
+    }
+  },
+  "readings": {
+    "a": {
+      "rule": "fp16 share above 0.10 nat >= 0.5% -> epsilon 0.10 near numerical floor; drop 0.05 rows",
+      "fp16_share_above_0.10": 0.0,
+      "triggered": false,
+      "reading": "fp16 floor puts fewer than 0.5% of positions above 0.10 nat; epsilon = 0.10 sits above the numerical floor and all rows are kept"
+    },
+    "b": "router vs random and vs lookup are descriptive only; the confirmatory Section 6 router result is unchanged whatever they show",
+    "c": {
+      "250m": {
+        "rule": "int8 share above 0.10 below the router's, with the paired int8 - router interval excluding zero -> int8 dominance extends to the per-position metric",
+        "int8_share_above_0.10": 0.0,
+        "router_share_above_0.10": 0.39214409722222227,
+        "int8_minus_router_95pct_ci": [
+          -0.4044053819444444,
+          -0.37944878472222227
+        ],
+        "extended": true,
+        "reading": "int8 dominance extends to the per-position metric"
+      },
+      "250m_fine": {
+        "rule": "int8 share above 0.10 below the router's, with the paired int8 - router interval excluding zero -> int8 dominance extends to the per-position metric",
+        "int8_share_above_0.10": 0.0,
+        "router_share_above_0.10": 0.431640625,
+        "int8_minus_router_95pct_ci": [
+          -0.4454210069444444,
+          -0.4191623263888889
+        ],
+        "extended": true,
+        "reading": "int8 dominance extends to the per-position metric"
+      }
+    }
+  },
+  "eviction_arm": "not run (optional, exploratory)",
+  "raw_npz_sha256": "39a5eaf76ecfaff472987c93219db98efe2ee770a2d72868b2baf1ba76f85ddb"
+}
