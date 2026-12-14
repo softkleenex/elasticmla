@@ -1,0 +1,29 @@
+R4 reproduction: {"int8": {"stored_fraction_above_0.10": 0.0, "reproduced_fraction_above_0.10": 0.0, "stored_mean_loss_change": -1.904147029563319e-05, "reproduced_mean_loss_change": -1.904146889112705e-05, "passed": true}, "int4": {"stored_fraction_above_0.10": 0.055826822916666664, "reproduced_fraction_above_0.10": 0.055826822916666664, "stored_mean_loss_change": 0.0006748582818545401, "reproduced_mean_loss_change": 0.0006748583240465678, "passed": true}}
+calibration repeat=1/3
+calibration repeat=2/3
+calibration repeat=3/3
+30m fresh replay: [{"start": 99145, "stored_router_loss": 2.4484100341796875, "router_loss": 2.4484100341796875, "stored_lookup_loss": 2.4574735164642334, "lookup_loss": 2.4574735164642334}, {"start": 100603, "stored_router_loss": 1.9475549459457397, "router_loss": 1.9475550651550293, "stored_lookup_loss": 1.9699339866638184, "lookup_loss": 1.9699342250823975}]
+30m {"router": {"share_above_0.05": {"value": 0.4275716145833333, "sequence_bootstrap_95pct_ci": [0.4088541666666667, 0.4462890625]}, "share_above_0.10": {"value": 0.3653971354166667, "sequence_bootstrap_95pct_ci": [0.3502604166666667, 0.3815104166666667]}, "mean_loss_change_nats": {"value": 0.0931391870456153, "sequence_bootstrap_95pct_ci": [0.07631007049912775, 0.10999985326650759]}, "mean_packed_bytes": 1204824.0}, "random": {"share_above_0.05": {"value": 0.48368326822916674, "sequence_bootstrap_95pct_ci": [0.46865234375000003, 0.4981203206380209]}, "share_above_0.10": {"value": 0.4209554036458334, "sequence_bootstrap_95pct_ci": [0.4060294596354167, 0.43613281250000013]}, "mean_loss_change_nats": {"value": 0.1285753236487637, "sequence_bootstrap_95pct_ci": [0.11445817195114227, 0.14402707099598672]}, "mean_packed_bytes": 1204824.0}, "lookup": {"share_above_0.05": {"value": 0.4529622395833333, "sequence_bootstrap_95pct_ci": [0.4358723958333333, 0.4700520833333333]}, "share_above_0.10": {"value": 0.3831380208333333, "sequence_bootstrap_95pct_ci": [0.36767578125, 0.39892578125]}, "mean_loss_change_nats": {"value": 0.09485063944479559, "sequence_bootstrap_95pct_ci": [0.08170814933348688, 0.1089096709768163]}, "mean_packed_bytes": 1204824.0}, "uniform_coord": {"share_above_0.05": {"value": 0.4874674479166667, "sequence_bootstrap_95pct_ci": [0.47216796875, 0.5017903645833334]}, "share_above_0.10": {"value": 0.4244791666666667, "sequence_bootstrap_95pct_ci": [0.40869140625, 0.4401041666666667]}, "mean_loss_change_nats": {"value": 0.13022363191949063, "sequence_bootstrap_95pct_ci": [0.11608278221340648, 0.1454062925378717]}, "mean_packed_bytes": 1203224.0}, "uniform_pca": {"share_above_0.05": {"value": 0.0595703125, "sequence_bootstrap_95pct_ci": [0.0537109375, 0.06559244791666667]}, "share_above_0.10": {"value": 0.008626302083333334, "sequence_bootstrap_95pct_ci": [0.006184895833333333, 0.01123046875]}, "mean_loss_change_nats": {"value": 0.0008654867880828476, "sequence_bootstrap_95pct_ci": [4.624273313330226e-05, 0.001655609767329184]}, "mean_packed_bytes": 1203224.0}}
+{
+  "a": {
+    "rule": "fp16 share above 0.10 nat >= 0.5% -> epsilon 0.10 near numerical floor; drop 0.05 rows",
+    "fp16_share_above_0.10": 0.0,
+    "triggered": false,
+    "reading": "fp16 floor puts fewer than 0.5% of positions above 0.10 nat; epsilon = 0.10 sits above the numerical floor and all rows are kept"
+  },
+  "b": "router vs random and vs lookup are descriptive only; the confirmatory Section 6 router result is unchanged whatever they show",
+  "c": {
+    "30m": {
+      "rule": "int8 share above 0.10 below the router's, with the paired int8 - router interval excluding zero -> int8 dominance extends to the per-position metric",
+      "int8_share_above_0.10": 0.0,
+      "router_share_above_0.10": 0.3653971354166667,
+      "int8_minus_router_95pct_ci": [
+        -0.38134765625,
+        -0.35009765625
+      ],
+      "extended": true,
+      "reading": "int8 dominance extends to the per-position metric"
+    }
+  }
+}
+uv run python experiments/analyze_per_position_exceedance.py --checkpoint      12.42s user 3.36s system 59% cpu 26.606 total

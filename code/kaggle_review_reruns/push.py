@@ -23,7 +23,18 @@ BENCHMARK_INPUTS = {
     "122m": "experiments/contextual_router_122m/fine_lambda_0p8.pt",
 }
 JOBS = ("spectrum250", "basis250", "benchmark", "publickv",
-        "publicmla_smoke", "publicmla_a", "publicmla_b", "null250", "quant250", "metric250", "publicmla_null", "lowrank250")
+        "publicmla_smoke", "publicmla_a", "publicmla_b", "null250", "quant250", "metric250", "publicmla_null", "lowrank250",
+        "perpos250")
+# R11 (perpos250): router policies, oracle, split source, stored fresh/heuristic results, R4 result.
+PERPOS_250M_INPUTS = [
+    "experiments/contextual_router_250m/" + name for name in (
+        "joint_lambda_0p4.pt", "fine_lambda_0p8.pt", "router_max.pt",
+        "fresh_confirmation.json", "fresh_confirmation_audit.json",
+        "fresh_confirmation_fine.json", "fresh_confirmation_fine_audit.json",
+        "causal_heuristic_controls_router_bytes.json", "causal_heuristic_controls_router_bytes_fine.json",
+        "contextual_oracle_v1/contextual_oracle_v1_summary.json",
+        "contextual_oracle_v1/contextual_oracle_v1_records.json")
+] + ["experiments/latent_quantization/quant_250m.json"]
 # The published 250M v5 run: channel orders, windows and per-probe r* for the R2 null.
 REFERENCE_250M = "kaggle_output/review_reruns/spectrum250/spectrum250_v5"
 
@@ -43,6 +54,7 @@ def build_dataset(work):
     (stage / "experiments").mkdir(parents=True)
     for script in (ROOT / "experiments").glob("*.py"):
         shutil.copy(script, stage / "experiments" / script.name)
+    shutil.copy(ROOT / "experiments" / "fresh_confirmation_manifest.json", stage / "experiments")
     for scale, policy in BENCHMARK_INPUTS.items():
         target = stage / "inputs" / scale
         target.mkdir(parents=True)
@@ -57,6 +69,12 @@ def build_dataset(work):
     target.mkdir(parents=True)
     for name in ("risk_capacity_v5_summary.json", "risk_capacity_v5_records.json"):
         shutil.copy(ROOT / REFERENCE_250M / name, target / name)
+    target = stage / "inputs" / "250m_router"
+    for rel in PERPOS_250M_INPUTS:
+        dest = target / Path(rel).relative_to("experiments/contextual_router_250m") \
+            if rel.startswith("experiments/contextual_router_250m/") else target / Path(rel).name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / rel, dest)
     (stage / "dataset-metadata.json").write_text(json.dumps({
         "title": "ElasticMLA Review Reruns Code", "id": CODE_DATASET,
         "licenses": [{"name": "CC0-1.0"}],
