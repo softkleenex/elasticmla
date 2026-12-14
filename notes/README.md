@@ -27,6 +27,9 @@ doubt, trust the manuscript over any single note here.
   order-statistic nulls, quantization, joint application test, KL/greedy flips, bit width, GPT-2
   per-head KV, and the exploratory DeepSeek-V2-Lite nulls that failed their reproduction check).
   Supersedes the claim framing in `submission_readiness_roadmap.md`.
+- `2026-12-14_submission_prep.md` -- TMLR quota status (2026 budget spent; January depends on calendar vs
+  rolling year), ICLR 2027 workshop status, the current change list for the resubmission form (supersedes
+  the 2026-11-15 draft list), and the author's reread checklist.
 - `2026-11-16_related_work_sweep.md` -- verified related-work sweep (32 papers) and the resulting
   novelty positioning (DynaKV and DefensiveKV are the closest prior work).
 
