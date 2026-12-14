@@ -2,24 +2,25 @@
 
 ## Abstract
 
-In Multi-head Latent Attention (MLA), truncating one token's cached latent changes the loss at every
-later position that reads it, and token-wise compression is usually judged by the mean of those
-changes. We measure how much of the latent a token needs for its mean loss change over the next 32
-positions to stay under 0.1 nat (mean-safe), and for each of those changes to stay under 0.1 nat
-(worst-offset-safe). On three MLA models (30M-250M parameters) and the public DeepSeek-V2-Lite, in the
-latent's own coordinates, the worst-offset-safe rate is 72-79% of the latent width. The mean criterion
-is nearly free: in the two of our models where we extended the rate grid to zero, about 80% of tokens
-meet it with their latent content removed entirely, and the worst-offset rate is 15-20 times the
-mean-safe rate. On the coarser published grid the ratio is at least 6.5 at every budget from 0.05 to
-0.5 nat. The gap persists under KL divergence at budgets of 0.05-0.1 nat (but falls below our
-criterion at 0.01), in greedy prediction flips, and in GPT-2's per-head KV cache. Its size grows with
-the horizon, while the worst-offset rate stays above half the latent even for the next four
-predictions. It does not come from a few fragile tokens: it is set by the magnitudes of the
-per-offset loss changes, not their signs, and these are heavy-tailed and peak just after the token. Applied jointly, mean-safe rates
-pass a mean-loss check while 29% of positions exceed the budget, as many as uniform truncation at equal
-bytes. Rotating the latent removes about half of the worst-offset requirement in our small models but
-little in DeepSeek-V2-Lite. A learned router with a byte-exact packed cache ties a per-token lookup at
-equal bytes, and int8 quantization dominates it.
+In Multi-head Latent Attention (MLA), each token caches a latent vector that every later position
+reads, so shrinking one token's latent changes the loss at many future positions. Token-wise
+compression is usually judged by the mean of those changes. For each token we measure its rate, the
+smallest number of latent channels it must keep, under two criteria: that its mean loss change over
+the next 32 positions stays within 0.1 nat (mean-safe), and that every one of those changes does
+(worst-offset-safe). On three MLA models trained for this study (30M-250M parameters) and on the
+public DeepSeek-V2-Lite, worst-offset safety needs 72-79% of the latent. In two of our models (30M
+and 250M), where we extended the rate grid to zero, about 80% of tokens
+are mean-safe with no latent content at all, and the worst-offset rate is 15-20 times the mean-safe
+rate. The ratio grows with the horizon while the worst-offset rate rises far less (250M, post hoc). The
+gap holds at every loss budget we tested (250M and DeepSeek-V2-Lite), in greedy prediction flips and in GPT-2's per-head KV cache; it
+is about halved under KL divergence and falls below our pre-registered criterion at a KL budget of 0.01 nat
+(30M and 250M). It is not a few fragile tokens: 93-97% of tokens exceed the budget at some future position at
+their mean-safe rate. Applied jointly, mean-safe rates hold the sequence-mean loss change at the budget
+while 29% of positions exceed it, about as many as uniform truncation at equal bytes. Rotating the
+latent to principal directions removes about 50 points of the worst-offset requirement in our small
+models but only 11 in DeepSeek-V2-Lite. In a case study, a pre-registered learned router with a
+byte-exact variable-width cache does no better than a per-token lookup table at equal bytes, and int8
+quantization dominates it.
 
 ## 1. Introduction
 
@@ -34,8 +35,9 @@ A cached latent is read by every later query, so truncating it changes the loss 
 positions at once. A token can be safe in the sense that its average effect over the next $H$
 positions is small, or in the stricter sense that no single future position is harmed by more than a
 budget $\epsilon$. We call the first mean-safe and the second worst-offset-safe (tail-safe, in the title's
-shorthand); a token's latent capacity requirement is the smallest latent width that keeps it safe. Compression methods
-are usually evaluated in the first sense, by mean loss or perplexity. Work that looks past the mean
+shorthand); a token's safe rate is the smallest number of latent channels it can keep and stay safe.
+Per-position safety is what matters in decoding, where one changed prediction can redirect the rest of
+the continuation. Compression methods are usually evaluated in the first sense, by mean loss or perplexity. Work that looks past the mean
 usually frames the risk as rare, extreme cases: cache entries that matter to only a few queries [38],
 or requests whose quality degrades materially [62]. Measured per token, the two senses are far apart
 for almost every token. Truncating a token's latent changes its future losses by amounts dispersed
@@ -51,28 +53,26 @@ measured per cached token across future offsets; controls for what produces it; 
 per-position test of what a mean-loss evaluation misses. Our contributions are:
 
 - **The gap and its robustness** (Sections 5.1-5.2). On three MLA models spanning an 8x parameter range
-  and on DeepSeek-V2-Lite, at $\epsilon=0.1$ nat and $H=32$, the worst-offset-safe rate is 72-79% of the
-  latent width in its own coordinates. The mean-safe rate is 7-9% on our published grid, which starts at
-  rate 16; extending the grid to zero at 30M and 250M lowers it to about 4%, with about 80% of tokens
-  mean-safe at rate 0, and puts the ratio at 15-20. On the published grid the ratio is at least 6.5 at
-  every budget from 0.05 to 0.5 nat; it is about 4.5 under KL divergence at 0.05 nat (2.4-2.6 at 0.01)
-  and 6.2 in GPT-2's per-head KV cache. The ratio grows with
-  the horizon $H$; the worst-offset rate rises far less (0.55-0.74 from 4 to 128 offsets).
+  and on DeepSeek-V2-Lite, worst-offset safety needs 72-79% of the latent in its own coordinates, 15-20
+  times the mean-safe rate where we extended the rate grid to zero (30M and 250M), and at least 6.5 times
+  on the main grid at every budget tested (0.05-0.5 nat; 250M and DeepSeek-V2-Lite). The gap survives
+  greedy flips and GPT-2's per-head KV cache, is about halved under KL divergence, and its ratio grows
+  with the horizon while the worst-offset rate rises far less (250M, post hoc).
 - **What the gap does and does not reflect** (Sections 5.2-5.3). It is not a few fragile tokens: at the
-  mean-safe rate 93-96% of tokens exceed the budget at some offset, because gains and losses cancel in
-  the mean. Gaussian draws matched to each probe's mean and spread account for most of the worst-offset
-  rate (0.62-0.66 against 0.72 at 250M); keeping each probe's absolute deviations while randomizing
-  their signs, with one draw per probe (post hoc), comes within 0.035 of it, so the magnitudes of the
-  changes, not their signs, carry the requirement. Equal-norm noise shaped like the latent (exploratory) costs about
-  as much as truncation on average, isotropic noise less, and neither predicts which tokens need most.
+  mean-safe rate 93-97% of tokens exceed the budget at some offset, because the harm falls at a few of
+  the 32 offsets (about 4 on average) and averaging dilutes it; letting gains cancel losses accounts for little of the gap (a
+  harm-only mean needs 0.10 of $d_c$ at 250M, against 0.07 for the signed mean and 0.72 for the worst
+  offset). Pre-registered order-statistic nulls built from each probe's own mean and spread reproduce
+  most of the worst-offset rate. Latent-shaped equal-norm noise (exploratory) costs as much as
+  truncation on average but not per token.
 - **The consequence** (Section 5.4). Applied jointly to 32 of the 384 positions in each 250M sequence,
-  mean-safe rates pass a mean-loss check (+0.10 nat) while 29% of positions exceed the budget, as many
-  as uniform truncation at the same bytes.
-  Worst-offset-safe rates leave 4.4% of positions over budget, half of what uniform truncation does at
-  their bytes.
+  mean-safe rates hold the sequence-mean loss change at the budget (+0.10 nat, within the pre-registered
+  $2\epsilon$ limit) while 29% of positions exceed it, about as many as uniform truncation at the same
+  bytes. Worst-offset-safe rates leave 4.4% of positions over budget, less than half of what uniform
+  truncation does at their bytes.
 - **A basis caveat** (Section 5.5). The coordinate-basis rates overstate what a principal-direction
   truncation, the usual choice in low-rank KV compression, needs by about 50 points in our models but
-  by 11 in DeepSeek-V2-Lite, where the requirement is mostly a property of the latent itself.
+  by 11 in DeepSeek-V2-Lite, which still needs 67% of the latent at the worst offset after rotation.
 - **A byte-exact case study** (Section 6). A pre-registered contextual router with a variable-width
   packed cache beats exact-byte random placement in three of four configurations but does no better
   than a per-token lookup table (ties in three, loses in one), and int8 quantization of the latent
@@ -145,11 +145,6 @@ prefixes in a packed cache whose bytes depend on the rates only through their su
 
 ### 3.2 Safe rates
 
-The rate $r_t$ is not an intrinsic rank: rotating the latent while compensating the up-projections
-($c\mapsto Qc$, $W_U\mapsto W_UQ^{-1}$) leaves the full model unchanged but not its truncations. $r_t$ is
-therefore an operational rate in a chosen ordering of directions, and Section 5.5 measures how much
-that choice matters.
-
 Let $\Delta_{t,j}(r)$ be the signed change in next-token cross-entropy at future offset
 $j\in\{0,\ldots,H-1\}$ when the latents of source token $t$, in every layer, are replaced by their
 rate-$r$ prefixes and every other token is kept at full width. Offset $j=0$ is the prediction made at
@@ -161,21 +156,26 @@ the suffix-safe rate
 
 $$r^*_{t,k}(\epsilon)=\min\{r\in\mathcal R: A_{t,k}(r')\le\epsilon\ \text{for every}\ r'\in\mathcal R,\ r'\ge r\},$$
 
-the smallest rate from which every larger rate on the grid $\mathcal R$ is also safe (the suffix rule).
+the smallest rate from which every larger rate on the grid $\mathcal R$ is also safe (the suffix rule;
+"suffix" refers to the upper end of the rate grid, not to a sequence suffix).
 With the signed mean we call $r^*$ the mean-safe rate; with the maximum, the worst-offset-safe rate.
 
 The two criteria answer different questions. The mean criterion bounds the token's total effect over
 the horizon: it allows a summed loss increase of up to $H\epsilon$, spread in any way, and gains at
-some offsets offset harm at others. The worst-offset criterion bounds the effect on each prediction.
-In sequential decoding a single changed prediction can change the rest of the continuation, so the
-second is the one a per-position quality guarantee needs. Section 5.2 reports both criteria under KL
+some offsets offset harm at others. The worst-offset criterion bounds the effect on each prediction,
+which is what a per-position quality guarantee needs. Section 5.2 reports both criteria under KL
 divergence and greedy flips, which cannot offset.
 
 *Remark (ordering).* The mean of the $k$ largest elements of a fixed vector cannot decrease as $k$
 shrinks, so $r^*_{t,k}(\epsilon)$ is nondecreasing as $k$ falls from $H$ to 1, for every token,
-budget and grid, including the nonmonotone rank-loss curves we observe (Appendix G). The spectra of
+budget and grid, including the nonmonotone rate-loss curves we observe (Appendix G). The spectra of
 Section 5 are therefore monotone by construction. The finding is their width; Section 5.2 tests how
 much of that width any dispersed vector would produce.
+
+The rate $r_t$ is not an intrinsic rank: rotating the latent while compensating the up-projections
+($c\mapsto Qc$, $W_U\mapsto W_UQ^{-1}$) leaves the full model unchanged but not its truncations. $r_t$ is
+therefore an operational rate in a chosen ordering of directions, and Section 5.5 measures how much
+that choice matters.
 
 ### 3.3 Measuring safe rates
 
@@ -244,7 +244,7 @@ Appendix B gives the protocol and its two documented departures from a clean pre
 
 ### 5.1 Safe rate against tail level
 
-**Table 2.** Mean suffix-safe rate as a fraction of $d_c$ at each tail level ($\epsilon=0.10$ nat, $H=32$), in the saliency-ordered coordinate basis, on the published grid (smallest rate 16). The last rows give the share of probes whose mean criterion is met at that smallest rate, and the mean-safe rate when the grid is extended to $\{0,1,2,4,8\}$ (pre-registered; run where per-probe inputs were available). Monotonicity in $k$ holds by construction (Section 3.2). TCP is the tail-capacity premium.
+**Table 2.** Mean suffix-safe rate as a fraction of $d_c$ at each tail level ($\epsilon=0.10$ nat, $H=32$), in the saliency-ordered coordinate basis, on the main grid (smallest rate 16 channels). The last rows give the share of probes whose mean criterion is met at that smallest rate, and the mean-safe rate when the grid is extended to $\{0,1,2,4,8\}$ (pre-registered; run where per-probe inputs were available). Monotonicity in $k$ holds by construction (Section 3.2). TCP is the tail-capacity premium.
 
 | $k$ (of 32) | $\alpha=1-k/H$ | 30M | 122M | 250M | DeepSeek-V2-Lite |
 |---:|---:|---:|---:|---:|---:|
@@ -260,20 +260,19 @@ Appendix B gives the protocol and its two documented departures from a clean pre
 | Mean criterion met at rate 0 | | 82% | | 78% | |
 
 To keep its average future-loss increase under 0.1 nat, a token needs on average 7-9% of the latent
-on the published grid; to keep the increase under 0.1 nat at each of its next 32 positions, it needs
+on the main grid; to keep the increase under 0.1 nat at each of its next 32 positions, it needs
 72-79%. The first number is mostly the grid's smallest rate: 81-87% of probes in our models, and 72%
 on DeepSeek-V2-Lite, meet the mean criterion there. Extending the grid below 16 at 30M and 250M
-(pre-registered; the rate-16 losses reproduce the published ones on every probe) lowers the
+(pre-registered; the rate-16 losses reproduce the main-grid ones on every probe) lowers the
 mean-safe rate to 3.8% and 4.7%. For 82% and 78% of probes the mean criterion is met at rate 0, with
 all of the token's latent content removed: the token keeps its RoPE key, so it still receives
 attention, but contributes no content to keys or values. The worst-offset rate does not
 change (71.7% at 250M). On the extended grid the ratio is about 20 at 30M and 15 at 250M (at 30M
-against the published-grid worst-offset rate, which the extension could lower by at most 0.004); on the
-published grid it is 8.2 and 10.0, lower bounds. The premium at $\epsilon=0.10$ is 0.6507 (95% CI
-[0.6326, 0.6669]) at 30M, 0.6470 ([0.6283, 0.6652]) at 122M and 0.6464 ([0.6257, 0.6665]) at 250M
-(Figure 1(a)). The three intervals overlap, but the agreement is a statement about the upper tail: the
-mean-criterion end of the premium sits at a grid floor that is a different fraction of $d_c$ in each
-model.
+against the main-grid worst-offset rate, which the extension could lower by at most 0.004); on the
+main grid it is 8.2 and 10.0, lower bounds. The premium is about 0.65 in all three models
+(0.646-0.651; the 95% intervals, each about $\pm0.02$, overlap; Figure 1(a)); because its mean end sits
+at a grid floor that is a different fraction of $d_c$ in each model, the agreement concerns the
+worst-offset end.
 
 DeepSeek-V2-Lite gives a similar spectrum, somewhat heavier at the far tail. Its premium, 0.704
 (95% CI [0.676, 0.731]), is above the 0.646-0.651 of our three models and the intervals do not
@@ -289,29 +288,34 @@ positions with the same $H$ and $\epsilon$. The mean-safe rate is 0.114 of the h
 absolute rates compare with the rotated-basis rates of Section 5.5, not with Table 2.
 
 **Figure 1.** (a) Normalized suffix-safe rate against upper-tail level $\alpha=1-k/H$ for the three
-trained models on the published grid, with paired sequence-bootstrap 95% bands; monotonicity holds by
+trained models on the main grid, with paired sequence-bootstrap 95% bands; monotonicity holds by
 construction (Section 3.2). (b) Signed mean, positive-part mean and maximum loss change at the rate
 that is safe under the signed-mean criterion, annotated with the fraction of probes having at least one
-future offset above $\epsilon$; the gap between the signed and positive-part means is cancellation, not
-rare spikes. Source: `figures/elasticmla_risk_spectrum.pdf`.
+future offset above $\epsilon$; both means are far below the maximum, so the harm falls at a few offsets
+of almost every probe. Source: `figures/elasticmla_risk_spectrum.pdf`.
 
 ### 5.2 What the gap does and does not reflect
 
 The mean of the $k$ largest of 32 signed values grows as $k$ shrinks for any vector, and per-token
 cross-entropy moves by more than 0.1 nat under many small perturbations. Part of the gap could
-therefore be produced by the budget, the horizon, the metric, the rate axis, dispersion alone, or
-perturbation size rather than truncation. We test each in turn.
+therefore be produced by the budget, the horizon, the metric, dispersion alone, or perturbation size
+rather than truncation. In brief: the gap holds at every budget from 0.05 to 0.5 nat (250M and
+DeepSeek-V2-Lite); its ratio grows with the horizon while the worst-offset rate rises far less (0.55-0.74,
+250M, post hoc); it is about halved under KL divergence and falls below our criterion at 0.01 nat;
+order-statistic nulls reproduce most of the worst-offset rate; and truncation costs more than isotropic
+noise of equal norm and matches latent-shaped noise only on average. On a bit-width rate axis the gap is
+inconclusive by our pre-registered thresholds (Appendix H).
 
 **Budget.** Table 3 recomputes the endpoints from the stored per-offset records of the 250M model and
 DeepSeek-V2-Lite at four budgets; at $\epsilon=0.10$ it reproduces Table 2 exactly. The pre-registered
 criterion for a large gap, a worst-offset rate at least 3 times the mean-safe rate, holds at every
-budget on both models, with ratios of 6.5-12.8 on the published grid. These ratios are lower bounds:
+budget on both models, with ratios of 6.5-12.8 on the main grid. These ratios are lower bounds:
 the share of 250M probes whose mean criterion is met at the grid's smallest rate grows from 66% at
 $\epsilon=0.05$ to 81%, 95% and more than 99% at 0.10, 0.20 and 0.50, which is also why the ratio stops rising at
 0.50. The absolute premium is budget-specific: at 250M it falls from 0.733 at $\epsilon=0.05$ to 0.231
 at $\epsilon=0.50$.
 
-**Table 3.** Mean suffix-safe rate (fraction of $d_c$) under the mean ($k=32$) and worst-offset ($k=1$) criteria at four budgets, recomputed from stored per-offset records on the published grid (smallest rate 0.031). Ratio is max over mean; because most mean-criterion rates sit at the grid floor, each ratio is a lower bound.
+**Table 3.** Mean suffix-safe rate (fraction of $d_c$) under the mean ($k=32$) and worst-offset ($k=1$) criteria at four budgets, recomputed from stored per-offset records on the main grid (smallest rate 16 channels, 0.031 of $d_c$ for both models). Ratio is max over mean; because most mean-criterion rates sit at the grid floor, each ratio is a lower bound.
 
 | $\epsilon$ (nat) | 250M mean | 250M max | Ratio | TCP | DSV2-Lite mean | DSV2-Lite max | Ratio | TCP |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -324,10 +328,11 @@ at $\epsilon=0.50$.
 worst-offset criterion does not. Table 4 recomputes both rates at 250M with only the first $H'$
 offsets of each probe, and from the separate $H=128$ run (post hoc). The worst-offset rate rises
 slowly, from 0.547 at $H'=4$ to 0.743 at $H'=128$, while the mean-safe rate falls from 0.238 to 0.032,
-so the ratio grows from 2.3 to 23. Every ratio we quote is a value at $H=32$. What is stable across
+so the ratio grows from 2.3 to 23. What is stable across
 horizons is the worst-offset requirement itself: on average a token must keep more than half of its latent
-to be safe at each of even its next four predictions. The binding offsets come early. At the grid rate just
-below each probe's worst-offset-safe rate, where that criterion binds, the largest loss change falls at
+to be safe at each of even its next four predictions (250M, post hoc). The largest loss change tends to fall in
+the first few offsets (post hoc): at the grid rate just
+below each probe's worst-offset-safe rate, where that criterion binds, it falls at
 offset $j=1$ for 20% of the 746 probes that have such a step and within the first four offsets for 49%, against 3% and 13% if the
 worst offset were uniform; excluding $j=0$ leaves the worst-offset rate almost unchanged (0.700).
 
@@ -345,7 +350,8 @@ worst offset were uniform; excluding $j=0$ leaves the worst-offset rate almost u
 
 **Cancellation criterion.** If the gap came only from letting gains at some offsets cancel harm at
 others, a criterion that counts only harm would close it. At 250M the positive-part criterion of
-Section 3.3 needs 0.103 of $d_c$, against 0.071 for the signed mean and 0.718 for the worst offset.
+Section 3.3 needs 0.103 of $d_c$, against 0.071 for the signed mean and 0.718 for the worst offset, so
+cancellation accounts for little of the gap.
 
 **A metric that cannot offset.** The change in target-token cross-entropy can be negative. The KL
 divergence from the full model's next-token distribution to the truncated one cannot. On the same
@@ -359,33 +365,28 @@ loss. These are lower bounds too (81% and 70% of probes at the floor). At $\delt
 KL, show the same pattern. At the loss-based mean-safe rate, 74.6% (30M) and 77.3% (250M) of probes
 change the greedy token at least once within 32 offsets (4.4% and 5.3% of all offsets); at the
 worst-offset-safe rate, 19.1% and 25.0% do. Flips are sensitive to near-ties: at 250M, dropping only
-the last 6.25% or 12.5% of the channels already flips 13.4% and 20.7% of probes. As a rough floor, quantizing every latent at 250M to int4 changes 2.0% of greedy predictions and to
-int8 0.07% (all positions perturbed at once, so not directly comparable), against 5.3% of offsets at the
-mean-safe rate and 1.0% at the worst-offset-safe rate.
-
-**Bit width as the rate axis.** If the gap were specific to removing channels, it would vanish on
-another rate axis. Quantizing only the probe token's latent (pre-registered), the smallest safe bit
-width rises from 1.0 bits under the mean criterion to 2.8-2.9 bits at the worst offset; the 1.8-bit
-gap is inconclusive by our pre-registered thresholds and a lower bound (Appendix H).
+the last 6.25% or 12.5% of the channels already flips 13.4% and 20.7% of probes.
 
 **Order statistics.** To ask how much of the worst-offset requirement dispersion alone implies, we
 replaced, for each 250M probe and rate, the 32 deltas by 32 independent Gaussian draws with that
 row's own mean and standard deviation, and recomputed $r^*$ (Table 5). At $k=1$ the Gaussian null
 needs 0.663 of $d_c$ against the observed 0.718, a paired difference of 0.055 [0.044, 0.065], within
-the pre-registered 0.10. It does not match the middle of the spectrum: at $k=16$ and $k=8$ it needs
-0.131 [0.120, 0.141] and 0.104 [0.093, 0.114] *more* than observed. The pre-registered null also draws
-fresh noise at every rate, which the suffix rule penalizes, because the highest rate that fails by
-chance sets $r^*$; the observed rows of adjacent rates are strongly correlated. Drawing one noise vector
-per probe and reusing it at every rate (post hoc) lowers the Gaussian null to 0.621 at $k=1$, 0.097
-[0.086, 0.109] below observed, at the pre-registered threshold. The observed rows are heavy-tailed:
-averaged over all probes and rates, a row's standardized maximum is 3.3 standard deviations (2.1 for
-32 Gaussian draws) and its kurtosis 11.3 (3 for a Gaussian; noisy for 32 values). A null that keeps each row's absolute deviations from its mean and
-randomizes only their signs, with one sign vector per probe, comes within 0.035 of the observed rate at
-every tail level (0.027 [0.013, 0.042] at $k=1$; the observed rate stays slightly higher at $k\le8$).
-The spectrum is thus nearly reproduced from the magnitudes of the per-offset deviations alone, which
-are larger than Gaussian at a few offsets and concentrated early in the horizon: which offsets gain
-and which lose hardly matters. This identifies what the requirement depends on, not where the large
-deviations come from.
+the pre-registered 0.10. The pre-registered sign-randomized null, which keeps each row's absolute
+deviations from its mean and randomizes only their signs, needs 0.758, 0.040 above observed (the 0.10 threshold was stated for the
+Gaussian null). By our pre-registered reading, the worst-offset requirement is what dispersed loss
+changes imply by order statistics; we make no claim that it depends on which offsets are harmed. The Gaussian
+null does not match the middle of the spectrum: at $k=16$ and $k=8$ it needs 0.131 [0.120, 0.141] and
+0.104 [0.093, 0.114] *more* than observed. Both pre-registered nulls draw fresh noise at every rate,
+which the suffix rule penalizes, because the highest rate that fails by chance sets $r^*$; the observed
+rows of adjacent rates are strongly correlated. Drawing one noise vector per probe and reusing it at
+every rate (post hoc) lowers the Gaussian null to 0.621 at $k=1$ and brings the sign-randomized null
+within 0.035 of the observed rate at every tail level (0.027 [0.013, 0.042] at $k=1$; the observed rate
+stays slightly higher at $k\le8$). Descriptively (post hoc), the observed rows are heavier-tailed than
+Gaussian (a row's standardized maximum averages 3.3 standard deviations, against 2.1 for 32 Gaussian
+draws), and the spectrum is nearly
+reproduced from the magnitudes of the per-offset deviations alone; which offsets gain and which lose
+hardly matters. Neither description changes the pre-registered reading. This identifies what the requirement
+depends on, not where the large deviations come from.
 
 **Equal-norm perturbations.** At 30M and 250M we replaced truncation by a perturbation of the same
 size, adding to the full latent, in all layers at once, a random vector with the norm of that layer's
@@ -402,8 +403,7 @@ and 0.703 (paired differences $-0.003$ [$-0.027$, $+0.019$] and $-0.015$ [$-0.03
 not match per token: the per-probe correlation of its worst-offset rate with truncation's is 0.44 and
 0.48, no higher than for isotropic noise (0.41 and 0.45), with a mean absolute difference of 0.21-0.22 of
 $d_c$. Equal-norm noise in typical latent directions is thus about as costly on average as
-truncation, but which directions are perturbed matters for each token. Section 5.5 shows the other
-side of this: in a rotated basis the same rate discards less, and the requirement falls.
+truncation, but which directions are perturbed matters for each token.
 
 **Table 5.** Controls for the spectrum endpoints at $\epsilon=0.10$ nat: mean suffix-safe rate (fraction of $d_c$) under the mean and worst-offset criteria. KL rows use budget $\delta=0.05$ nat on KL(full $\Vert$ truncated). Equal-norm nulls and KL at 30M and 250M (768 probes each); order-statistic nulls at 250M from the stored records. Mean-criterion values at or near the grid floor (0.0625 at 30M, 0.031 at 250M) are upper bounds.
 
@@ -425,22 +425,21 @@ side of this: in a rotated basis the same rate discards less, and the requiremen
 On DeepSeek-V2-Lite the same nulls are exploratory only, because the rerun missed our pre-registered
 reproduction check; within that run they point the same way (Appendix H).
 
-### 5.3 The loss changes cancel; they are not rare spikes
+### 5.3 Almost every token is harmed at some offset
 
 If the gap were caused by a few catastrophic tokens, most tokens that are safe on average would also
 be safe at every offset. They are not. At the rate that is safe under the mean criterion, 93.1%
 (30M), 94.1% (122M) and 96.1% (250M) of probes still have at least one future offset whose loss
 increase exceeds $\epsilon$, and the positive-part mean loss is 2.05x, 2.31x and 2.15x the signed mean
 (Figure 1(b)). DeepSeek-V2-Lite shows the same signature: 96.6% of probes and 2.10x. Truncating a
-token's latent hurts some future predictions and helps others; the signed mean is small because the
-two cancel, not because the harm is small. The covariance-shaped null of Section 5.2 behaves the same
-way: at its own mean-safe rate, 88.5% of 30M and 89.7% of 250M probes have an offset above
-$\epsilon$ (isotropic null: 73.4% and 65.0%). Per probe, the ratio of the two rates at 250M has a
-median of 22 and a 10th percentile of 3.2 on the published grid; it is at least 10 for three quarters
+token's latent hurts some future predictions and helps others; cancellation lowers the mean, but even
+the harm-only mean is small because the harm falls at a few offsets: at the mean-safe rate, a probe has
+on average 3.4 (30M), 4.1 (122M) and 4.1 (250M) of its 32 offsets above $\epsilon$. Per probe, the ratio of the two rates at 250M has a
+median of 22 and a 10th percentile of 3.2 on the main grid; it is at least 10 for three quarters
 of probes. A mean-criterion allocation therefore under-provides for almost every token at some
 offset, not for a few rare ones.
 
-### 5.4 Joint application: what a mean-loss evaluation would report
+### 5.4 Joint application: the mean is controlled, positions are not
 
 Every rate above is measured by truncating one token at a time. A pre-registered test at 250M applies
 them jointly. It truncates all 32 probe positions (of 384) of each of the 24 evaluation sequences in
@@ -448,7 +447,7 @@ every layer, each at its own mean-safe rate and then each at its own worst-offse
 other positions at full width, and measures the loss change at every position after the first probe. As references at the same bytes, a second
 pre-registered run gives every probe position the sequence's mean rate, rounded (uniform; equal bytes
 up to rounding), or permutes the sequence's own rates across its probe positions (shuffled; exactly
-equal bytes). All three use the published-grid rates (Table 6).
+equal bytes). All three use the main-grid rates (Table 6).
 
 **Table 6.** Joint truncation of all 32 probe positions per sequence (250M, 24 sequences, $\epsilon=0.10$ nat). "Own" uses each position's own safe rate; "uniform" and "shuffled" spend the same rate sum (uniform up to rounding). The maximum is the largest single-position loss change per sequence, averaged over sequences. Brackets: 95% sequence-bootstrap intervals.
 
@@ -461,8 +460,8 @@ equal bytes). All three use the published-grid rates (Table 6).
 | Worst-offset-safe, uniform | 0.718 $d_c$ | +0.008 [0.005, 0.010] | 9.7% [9.0, 10.4] | +1.15 [0.95, 1.37] |
 | Worst-offset-safe, shuffled | 0.718 $d_c$ | +0.016 [0.010, 0.022] | 11.2% [10.2, 12.1] | +2.39 [1.61, 3.35] |
 
-Mean safety carries over to the quantity it controls: the joint sequence-mean change, +0.102 nat, is
-within the pre-registered limit of $2\epsilon$, so a mean-loss evaluation would accept this allocation.
+Mean safety carries over to the quantity it controls: the joint sequence-mean change, +0.102 nat, sits
+at the per-token budget, within the pre-registered limit of $2\epsilon$.
 Yet 28.6% of positions exceed the budget, and the worst position in a sequence loses 4.64 nat on
 average. That fraction is a property of the small total rate, not of how the mean criterion places it:
 uniform truncation at the same bytes leaves 29.3% of positions above $\epsilon$ (paired difference
@@ -474,11 +473,8 @@ $\epsilon$, against 9.7% for uniform and 11.2% for shuffled placement (paired di
 [$-6.3$, $-4.4$], past our 5-point threshold by its point estimate but not by its whole interval), with
 a worst position of 0.41 nat. Worst-offset safety does not fully compose either:
 each probe is individually safe at every offset, but jointly 4.4% of positions still exceed $\epsilon$.
-For comparison, int4 quantization of every latent at every position, at about a quarter of the bytes
-per compressed token, leaves 5.5% of positions above $\epsilon$ (Section 6); the two settings compress
-different numbers of positions, so this is a reference, not a matched comparison.
 
-The joint test on DeepSeek-V2-Lite, at its published per-probe rates, is exploratory for the same
+The joint test on DeepSeek-V2-Lite, at its main-run per-probe rates, is exploratory for the same
 reason as its nulls. It shows the same pattern: the mean-safe allocation changes mean loss by 0.051 nat
 while 22.1% of positions exceed $\epsilon$ and the worst position loses 4.22 nat; the worst-offset-safe
 allocation cuts this to 2.2% and 0.44 nat. No rate-matched references were run on it.
@@ -541,7 +537,7 @@ attention over the context, and picks one tier for the token, shared by all late
 with the base model frozen, through the hard deployed tiers with a straight-through estimator [28], on
 language-model loss plus $\lambda$ times the expected rate (Appendix A). The 30M and 250M-coarse
 policies use four tiers; the 122M and 250M-fine policies use 14 and 18 tiers on the grid of
-Section 3.3. The primary control spends the router's exact per-sequence rate sum $R=qT+m$ by giving
+Section 3.3. The primary control spends the router's exact per-sequence rate sum $S=qT+m$ by giving
 rate $q+1$ to $m$ random positions and $q$ to the rest, averaged over 20 draws. A configuration passes
 when the 95% interval of the paired router-minus-control loss lies below zero.
 
@@ -562,8 +558,9 @@ multi-scale claim. Permuting the router's own tiers across positions is worse in
 (Appendix C), so placement matters. Random placement is a weak baseline, however. Given exactly the
 router's per-sequence bytes, simple causal rules based on position or token type lose to the router
 except at 250M with four tiers, but a frequency-smoothed per-token lookup table fitted to the router's
-own decisions does as well: it ties the router in three configurations and beats it in the fourth
-(exploratory, run after the confirmations; Appendix C). We have no evidence that context beyond the
+own decisions does as well: it ties the router in three configurations and beats it in the fourth, and
+inverse token frequency also ties it in three and beats it at 250M with four tiers by 0.0071 nat
+[0.0028, 0.0114] (both exploratory, run after the confirmations; Appendix C). We have no evidence that context beyond the
 current token helps. The 122M and 250M-fine policies also exceed their +0.15-nat selection budget on
 fresh sequences (Appendix A).
 
@@ -574,7 +571,9 @@ loss changes of at most 0.0001 nat in magnitude (95% intervals within $\pm0.0001
 above $\epsilon$; int4 uses 0.254 and 0.252,
 with +0.0007 nat ([$-0.0010$, $+0.0022$]) and +0.0018 nat ([0.0001, 0.0035]) and 5.6% and 5.5% of
 positions above $\epsilon$. The router's packed cache stores 60-69% of full-MLA bytes (whole cache,
-including the RoPE key) at +0.10 to +0.18 nat, so int8 quantization dominates it on bytes, in line with
+including the RoPE key) at +0.10 to +0.18 nat, so int8 quantization dominates it on bytes: counting the RoPE key and scales in fp16,
+int8 stores 0.56 (30M) and 0.53 (250M) of a full fp16 MLA cache, and the packed fraction would rise
+slightly at fp16 because its index bytes are fixed. This is in line with
 work that stores the MLA latent in FP8 [55, 56] or fewer bits [57, 58, 59, 64]. We did not test
 quantizing the packed cache itself, or allocating rank and bit width jointly [60]. The packed cache
 also brings no peak-memory or throughput gain and decodes 2.4x slower per step (Appendix F).
@@ -591,7 +590,7 @@ spectrum endpoints, in principal directions of a per-head KV cache. The extended
 at 30M and 250M only.
 
 **Horizon and grid.** Every ratio is a value at $H=32$ (Table 4); the worst-offset rate is far
-more stable. Most mean-safe rates on the published grid sit at its smallest rate, so they are upper
+more stable. Most mean-safe rates on the main grid sit at its smallest rate, so they are upper
 bounds and its ratios lower bounds; on the extended grid most are exactly zero.
 
 **Metric.** The gap is measured on next-token cross-entropy and, at 30M and 250M, on KL divergence
@@ -607,10 +606,10 @@ spread or absolute deviations, so they show that the worst-offset rate follows f
 of the per-offset deviations, not where those deviations come from. Neither shows that the dropped
 channels are uninformative in general.
 
-**What $r^*$ is.** Rank-loss curves are frequently nonmonotone (Appendix G), so $r^*$ is a
+**What $r^*$ is.** Rate-loss curves are frequently nonmonotone (Appendix G), so $r^*$ is a
 conservative suffix rule on a discrete grid, not a smooth or uniquely identified intrinsic rank; at
-250M it raises the worst-offset rate from 0.693 under a first-crossing rule to 0.718 and barely changes
-the mean-safe rate (0.0715 against 0.0713). It measures isolated single-token truncation; joint truncation interacts
+250M it raises the worst-offset rate from 0.693 under a first-crossing rule to 0.718 and leaves the
+mean-safe rate almost unchanged (0.0715 against 0.0713). It measures isolated single-token truncation; joint truncation interacts
 locally (Appendix E), and the joint test of Section 5.4 covers one model and one placement of 32 probes
 per sequence.
 
@@ -624,15 +623,18 @@ the 250M and DeepSeek-V2-Lite raw records are kept and authenticated by hash.
 
 At $\epsilon=0.1$ nat and a 32-token horizon, keeping each of a token's next 32 losses within budget
 costs 72-79% of the MLA latent in its own coordinates, while keeping their mean within budget costs
-almost nothing. Almost every token in our MLA models shows the gap, and it holds at every loss budget we
-tested, under KL divergence at 0.05-0.1 nat, with greedy flips and in GPT-2's per-head KV cache. Its
-size grows with the horizon; the worst-offset requirement rises far less. It is carried by the magnitudes of the per-offset loss
-changes, not their signs. A rotated basis removes much of it in our small models but little in
-DeepSeek-V2-Lite.
+almost nothing. Almost every token in our MLA models shows the gap. It holds at every loss budget we
+tested (250M and DeepSeek-V2-Lite), with greedy flips and in GPT-2's per-head KV cache, and at about
+half the ratio under KL divergence at 0.05-0.1 nat (30M and 250M). Its ratio grows with the horizon;
+the worst-offset requirement rises far less, and in a post hoc analysis it follows from the magnitudes
+of the per-offset loss changes, not their signs. A rotated basis lowers that requirement by about 50
+points in our small models but by 11 in DeepSeek-V2-Lite; the gap remains in either basis.
 
-A mean-loss check of token-wise compression therefore says little about per-position safety: applied
-jointly, mean-safe rates pass it while 29% of positions exceed the budget. In practice, our learned
-router does no better than a per-token lookup table at equal bytes, and int8 quantization dominates it.
+Mean loss therefore says little about per-position safety: applied jointly, mean-safe rates hold the
+sequence-mean loss change at the budget while 29% of positions exceed it. Token-wise compression should
+be reported with the share of positions above a per-position budget at matched bytes, not only with
+mean loss. In practice, our learned router does no better than a per-token lookup table at equal bytes,
+and int8 quantization dominates it.
 
 ## References
 
@@ -947,7 +949,7 @@ loses to the router by 0.07989 nat (30M), 0.13907 (122M), 0.01765 (250M, 4 tiers
 
 With $W_{DKV}$, $W_{UK}$ and $W_{UV}$ bias-free, substituting $U^\top W_{DKV}$, $W_{UK}U$ and
 $W_{UV}U$ for an orthonormal $U$ leaves the full-width function unchanged while making a prefix mask
-a projection onto $\mathrm{span}(U_{:,:k})$; this is verified at full width to at most
+a projection onto $\mathrm{span}(U_{:,:r})$; this is verified at full width to at most
 $3.1\times10^{-5}$ logit deviation. The "grad" basis uses eigenvectors of
 $\mathrm{sym}(\mathbb E[gc^\top])$, whose quadratic form is the mean first-order loss effect of
 dropping a direction; its diagonal in the coordinate basis is the signed version of the saliency used
@@ -963,7 +965,7 @@ latent under coordinates and none under rotation. Ordering by first-order loss e
 worse than ordering by reconstruction at every scale (10.7, 12.5 and 10.3 points): the worst-offset criterion binds near a quarter
 of the width, far from where a linearization taken at full width applies. The model-metric frame wins
 by under a point at 30M and 250M and ties principal directions at 122M, with about half of all
-probes tied. Under rotated bases more probes have a nonmonotone rank curve (59% to 82% at 30M, 78% to
+probes tied. Under rotated bases more probes have a nonmonotone rate-loss curve (59% to 82% at 30M, 78% to
 98% at 250M), and rotated-basis mean-criterion values sit on the grid's smallest entry and are upper
 bounds. The coordinate arm reproduces the main-text endpoints and histograms exactly. Table 10 gives
 all four bases for DeepSeek-V2-Lite.
@@ -1038,9 +1040,9 @@ harness artifact (only the router path released its prefill logits before decodi
 when every path does (`notes/measured_cache_memory_latency.md`). The 30M decode runs to position 320,
 past its 256-token training context.
 
-## Nonmonotone rank-loss curves and reproducibility
+## Nonmonotone rate-loss curves and reproducibility
 
-Raw rank-loss curves are frequently nonmonotone: 83.6%, 89.3% and 92.1% of mean-over-horizon curves
+Raw rate-loss curves are frequently nonmonotone: 83.6%, 89.3% and 92.1% of mean-over-horizon curves
 and 59.4%, 69.7% and 78.0% of max-over-horizon curves at 30M, 122M and 250M have at least one rise
 (the grids have 10, 14 and 18 points, so these frequencies are not comparable across scales). This
 is why $r^*$ uses the suffix rule. An earlier run at 250M stopped the rate grid at 384 and jumped to
@@ -1062,7 +1064,7 @@ truncation under both criteria: at the worst offset about 3 of 16 bits (0.19 of 
 suffice, where truncation keeps 0.72-0.74 of the coordinates.
 
 **DeepSeek-V2-Lite nulls.** The equal-norm nulls on DeepSeek-V2-Lite are exploratory only. Our pre-registered check required the rerun
-to reproduce the published per-probe rates on 99% of probes, and it reached 93.0% at $k=1$ because the
+to reproduce the main-run per-probe rates on 99% of probes, and it reached 93.0% at $k=1$ because the
 float16 saliency calibration with CPU offload is not deterministic, which changed the channel order
 slightly (`experiments/public_mla/public_mla_null.json`). Paired comparisons within that run remain
 valid, because truncation and the nulls share its channel order; they point the same way: at $k=1$

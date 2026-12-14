@@ -57,3 +57,18 @@ changed most in the November review rounds (`git diff 860188c HEAD -- manuscript
 4. Section 6 (case study) and Section 8 (Conclusion).
 Edits go into `manuscript/draft.md` only; then rerun the converter and tectonic and recheck that the
 Conclusion stays on p.12.
+
+## Review rounds 4-5 (2026-12-14, after the author's full reread)
+
+- Round 4 (fresh reviewer subagent): 18 findings, 4 must-fix: Conclusion spilled ~6 lines onto p.13;
+  "gains and losses cancel" contradicted the harm-only criterion (0.103 vs 0.071 signed vs 0.718 max:
+  cancellation explains little; harm falls at ~4 of 32 offsets and averaging dilutes it); abstract too dense
+  (17 sentences, ~20 numbers -> 10 / ~9); post hoc structure claims unlabeled and against R3's
+  pre-registered reading (pre-registered sign null 0.758 vs 0.718 now reported first).
+- Improver subagent applied them; corrected two reviewer errors ("no fewer than uniform" -> "about as
+  many": 28.6% vs 29.3%; rotation "about half" -> "about 50 points"). 93-96% -> 93-97% (DSV2-Lite 96.6%).
+  Fig 1(b) panel retitled "Harm at a few offsets, diluted by the mean".
+- Round 5: 15/18 resolved, no must-fix, "would not desk-reject". Five should-fixes applied, incl. the
+  whole-cache int8 byte fraction 0.56 (30M) / 0.53 (250M) of fp16 MLA, computed as
+  (d_c + 2 + 2 d_R) / (2 (d_c + d_R)). Cuts for space: equal-norm exceedance shares and kurtosis 11.3.
+- Final: Conclusion ends p.12, 20 pages, 0 identity strings, 138 tests OK.

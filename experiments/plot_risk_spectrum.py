@@ -41,8 +41,8 @@ for i, (name, s) in enumerate((("30M", s30), ("122M", s122), ("250M", s250))):
     vals = [d["signed_mean"], d["positive_part_mean"], d["maximum"]]
     ax.bar(x + (i - 1) * width, vals, width, color=colors[name], label=name)
 ax.set_xticks(x, labels, rotation=12)
-ax.set_ylabel("Loss delta (nat) at the mean-safe rank")
-ax.set_title("(b) Cancellation, not rare spikes")
+ax.set_ylabel("Loss delta (nat) at the mean-safe rate")
+ax.set_title("(b) Harm at a few offsets, diluted by the mean")
 ax.legend(frameon=False)
 ax.spines[["top", "right"]].set_visible(False)
 ax.grid(axis="y", color="0.9", lw=.6)
